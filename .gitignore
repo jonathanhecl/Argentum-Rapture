@@ -23,3 +23,21 @@ mono_crash.*.json
 *.exe
 # Uncomment if your project does not version PCK files as runtime dependencies.
 # *.pck
+
+.engram/
+
+# Godot Android build & plugin updater cache
+/android/
+addons/.godot_ai_update/
+
+# Blender auto-backups
+*.blend1
+*.blend2
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# OS metadata
+.DS_Store
+Thumbs.db
