@@ -1120,6 +1120,76 @@ def make_magic_cast():
     return _fade_edges(bolt + chime + whoosh, fade_in_s=0.003, fade_out_s=0.04)
 
 
+def make_step_sand(variant):
+    dur = 0.24
+    n = int(dur * SR)
+    t = np.linspace(0.0, dur, n, endpoint=False, dtype=np.float32)
+    rng = np.random.default_rng(700 + variant * 17)
+
+    # Soft muffled heel sink into loose sand
+    freq_start = 118.0 + variant * 6.0
+    thud = np.sin(2.0 * np.pi * (freq_start * t - 42.0 * t * t)) * np.exp(-t / 0.038) * 0.42
+
+    # Dry granular quartz crunch (bandpassed noise shaped as two sub-phases: heel & toe slide)
+    raw_a = rng.standard_normal(n).astype(np.float32)
+    raw_b = rng.standard_normal(n).astype(np.float32)
+    raw_c = rng.standard_normal(n).astype(np.float32)
+
+    low_sand = _bandpass_fft(raw_a, 240.0, 920.0)
+    mid_crunch = _bandpass_fft(raw_b, 1400.0, 4400.0)
+    fine_grit = _bandpass_fft(raw_c, 4200.0, 9200.0)
+
+    # Envelope: soft crunch peak + slightly longer sandy shift tail
+    env_main = np.maximum(np.sin(np.clip(t / 0.16, 0.0, 1.0) * np.pi), 0.0) ** 1.25
+    env_tail = np.exp(-((t - (0.09 + variant * 0.008)) / 0.068) ** 2)
+    env_grit = np.clip(env_main * 0.72 + env_tail * 0.58, 0.0, 1.0)
+
+    # Subtle micro-grain bursts so sand sounds tactile, not flat white noise
+    grains = np.zeros(n, dtype=np.float32)
+    for _ in range(42):
+        pos = int(rng.uniform(0.01, 0.19) * SR)
+        width = max(8, int(rng.uniform(0.0012, 0.0045) * SR))
+        end = min(n, pos + width)
+        grains[pos:end] += rng.uniform(0.35, 1.0) * np.hanning(end - pos).astype(np.float32)
+    grain_layer = _bandpass_fft(rng.standard_normal(n).astype(np.float32) * (0.25 + grains), 2200.0, 7800.0) * 0.45
+
+    sig = (
+        thud
+        + low_sand * env_main * 0.45
+        + mid_crunch * env_grit * 0.68
+        + fine_grit * env_tail * 0.42
+        + grain_layer * env_grit
+    )
+    return _fade_edges(sig, fade_in_s=0.004, fade_out_s=0.025)
+
+
+def make_ambient_lagoon_waves():
+    dur = 12.0
+    n = int(dur * SR)
+    t = np.linspace(0.0, dur, n, endpoint=False, dtype=np.float32)
+    rng = np.random.default_rng(790)
+
+    # Deep gentle lakeside rumble + airy shoreline surf wash
+    body_noise = _bandpass_fft(rng.standard_normal(n).astype(np.float32), 75.0, 380.0)
+    wash_noise = _bandpass_fft(rng.standard_normal(n).astype(np.float32), 280.0, 2100.0)
+    fizz_noise = _bandpass_fft(rng.standard_normal(n).astype(np.float32), 1800.0, 6200.0)
+
+    # Integer cycles inside 12s for seamless looping
+    swell_a = 0.5 + 0.5 * np.sin(2.0 * np.pi * (2.0 / dur) * t + 0.3)
+    swell_b = 0.5 + 0.5 * np.sin(2.0 * np.pi * (3.0 / dur) * t + 1.9)
+    swell_c = 0.5 + 0.5 * np.sin(2.0 * np.pi * (5.0 / dur) * t + 4.1)
+
+    wave_env = (swell_a ** 1.6) * 0.55 + (swell_b ** 2.0) * 0.32 + (swell_c ** 2.2) * 0.13
+    fizz_env = (swell_a ** 2.8) * 0.62 + (swell_b ** 3.2) * 0.38
+
+    sig = (
+        body_noise * (0.28 + 0.48 * swell_a) * 0.55
+        + wash_noise * (0.22 + 0.92 * wave_env) * 0.85
+        + fizz_noise * (0.04 + 0.38 * fizz_env) * 0.42
+    )
+    return _wrap_crossfade(sig, fade_s=1.2)
+
+
 def main():
     outputs = [
         ("door_open.wav", make_door_open()),
@@ -1133,6 +1203,10 @@ def main():
         ("step_stone_1.wav", make_step_stone(1)),
         ("step_stone_2.wav", make_step_stone(2)),
         ("step_stone_3.wav", make_step_stone(3)),
+        ("step_sand_1.wav", make_step_sand(1)),
+        ("step_sand_2.wav", make_step_sand(2)),
+        ("step_sand_3.wav", make_step_sand(3)),
+        ("ambient_lagoon_waves.wav", make_ambient_lagoon_waves(), 0.72),
         ("sword_swing_1.wav", make_sword_swing(1)),
         ("sword_swing_2.wav", make_sword_swing(2)),
         ("jump_1.wav", make_jump(1)),

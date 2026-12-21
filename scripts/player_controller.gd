@@ -30,6 +30,11 @@ const SFX_STEPS := {
 		preload("res://assets/audio/step_stone_2.wav"),
 		preload("res://assets/audio/step_stone_3.wav"),
 	],
+	"sand": [
+		preload("res://assets/audio/step_sand_1.wav"),
+		preload("res://assets/audio/step_sand_2.wav"),
+		preload("res://assets/audio/step_sand_3.wav"),
+	],
 }
 const SFX_SWORD_SWINGS: Array[AudioStream] = [
 	preload("res://assets/audio/sword_swing_1.wav"),
@@ -883,8 +888,12 @@ func detect_ground_surface() -> String:
 	pt_query.collide_with_bodies = false
 	for hit in space.intersect_point(pt_query, 4):
 		var col: Object = hit.get("collider")
-		if col is Node and (col as Node).is_in_group("surface_stone"):
-			return "stone"
+		if col is Node:
+			var sn := col as Node
+			if sn.is_in_group("surface_stone"):
+				return "stone"
+			if sn.is_in_group("surface_sand"):
+				return "sand"
 
 	# 2. Raycast downward to solid floor colliders on layer 1
 	var ray_query := PhysicsRayQueryParameters3D.create(
@@ -904,6 +913,8 @@ func detect_ground_surface() -> String:
 				return "wood"
 			if n.is_in_group("surface_stone"):
 				return "stone"
+			if n.is_in_group("surface_sand"):
+				return "sand"
 			if n.is_in_group("surface_grass"):
 				return "grass"
 
@@ -2095,7 +2106,7 @@ func _classify_arrow_static_surface(collider: Object, hit_pos: Vector3, hit_norm
 				break
 			if cur.is_in_group("surface_tree") or cur.is_in_group("surface_wood"):
 				return "tree"
-			if cur.is_in_group("surface_grass") or cur.is_in_group("surface_ground"):
+			if cur.is_in_group("surface_grass") or cur.is_in_group("surface_ground") or cur.is_in_group("surface_sand"):
 				return "ground"
 			if cur.is_in_group("surface_stone"):
 				return "stone"

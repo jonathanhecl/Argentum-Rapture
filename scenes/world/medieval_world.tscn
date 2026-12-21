@@ -28,6 +28,8 @@
 [ext_resource type="PackedScene" path="res://scenes/items/weapon_loot.tscn" id="25_weapon_loot"]
 [ext_resource type="Script" path="res://scripts/aim_reticle.gd" id="26_aim_reticle"]
 [ext_resource type="Script" path="res://scripts/class_selector.gd" id="27_class_selector"]
+[ext_resource type="PackedScene" path="res://scenes/assets/lagoon_shore.tscn" id="28_lagoon_shore"]
+[ext_resource type="Script" path="res://scripts/world/foliage_scatter.gd" id="29_foliage_scatter"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_day"]
 sky_top_color = Color(0.14, 0.3, 0.58, 1)
@@ -242,6 +244,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3.2)
 [node name="WaterFountain" parent="Environment" instance=ExtResource("22_water_fountain")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.2, 0, 3.2)
 
+[node name="LagoonShore" parent="Environment" instance=ExtResource("28_lagoon_shore")]
+
+[node name="GroundVegetation" type="Node3D" parent="Environment"]
+script = ExtResource("29_foliage_scatter")
+
 [node name="TreeOak_01" parent="Environment" unique_id=38538762 instance=ExtResource("3_oak")]
 transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, -11.2, 0, -7.8)
 
@@ -252,7 +259,7 @@ transform = Transform3D(0.987018, 0, 0.765986, 0, 1.25, 0, -0.765986, 0, 0.98701
 transform = Transform3D(0.675, 0, -1.16913, 0, 1.35, 0, 1.16913, 0, 0.675, -15.5, 0, 3.2)
 
 [node name="TreeOak_04" parent="Environment" unique_id=1406691246 instance=ExtResource("3_oak")]
-transform = Transform3D(-0.625, 0, -1.08253, 0, 1.25, 0, 1.08253, 0, -0.625, 15.5, 0, 3.8)
+transform = Transform3D(-0.625, 0, -1.08253, 0, 1.25, 0, 1.08253, 0, -0.625, 14.8, 0, -7.8)
 
 [node name="TreeOak_05" parent="Environment" unique_id=653486994 instance=ExtResource("3_oak")]
 transform = Transform3D(-1.05835, 0, 0.562737, 0, 1.2, 0, -0.562737, 0, -1.05835, -11.4, 0, 12.8)
@@ -294,7 +301,7 @@ transform = Transform3D(1.12, 0, -0.65, 0, 1.3, 0, 0.65, 0, 1.12, 5.4, 0, 17.4)
 transform = Transform3D(1.0253, 0, -1.0253, 0, 1.45, 0, 1.0253, 0, 1.0253, -17.8, 0, 7.2)
 
 [node name="TreePine_10" parent="Environment" instance=ExtResource("4_pine")]
-transform = Transform3D(-0.7, 0, 1.21244, 0, 1.4, 0, -1.21244, 0, -0.7, 17.8, 0, 7.5)
+transform = Transform3D(-0.7, 0, 1.21244, 0, 1.4, 0, -1.21244, 0, -0.7, 17.2, 0, 15.6)
 
 [node name="TreePine_11" parent="Environment" instance=ExtResource("4_pine")]
 transform = Transform3D(1.38, 0, 0.52, 0, 1.48, 0, -0.52, 0, 1.38, -10.8, 0, 17.6)
@@ -318,7 +325,7 @@ transform = Transform3D(-0.88, 0, 0.88, 0, 1.24, 0, -0.88, 0, -0.88, 10, 0, -2.6
 transform = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, -12.2, 0, 5.2)
 
 [node name="Bush_06" parent="Environment" unique_id=1270274107 instance=ExtResource("5_bush")]
-transform = Transform3D(0.58, 0, -1.00459, 0, 1.16, 0, 1.00459, 0, 0.58, 12.2, 0, 5.6)
+transform = Transform3D(0.58, 0, -1.00459, 0, 1.16, 0, 1.00459, 0, 0.58, 13.2, 0, 11.4)
 
 [node name="Bush_07" parent="Environment" unique_id=24442740 instance=ExtResource("5_bush")]
 transform = Transform3D(1.05, 0, 0, 0, 1.05, 0, 0, 0, 1.05, -7.6, 0, 11.4)
@@ -345,7 +352,7 @@ transform = Transform3D(1.02, 0, -0.58, 0, 1.18, 0, 0.58, 0, 1.02, 14.2, 0, 14.8
 transform = Transform3D(1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15, -8.4, 0, -1.6)
 
 [node name="RockCluster_02" parent="Environment" unique_id=756228267 instance=ExtResource("6_rock")]
-transform = Transform3D(0.69, 0, 0.92, 0, 1.15, 0, -0.92, 0, 0.69, 12.2, 0, 2.4)
+transform = Transform3D(0.69, 0, 0.92, 0, 1.15, 0, -0.92, 0, 0.69, 15.2, 0, -4.4)
 
 [node name="RockCluster_03" parent="Environment" unique_id=2028147373 instance=ExtResource("6_rock")]
 transform = Transform3D(-0.98, 0, 0.69, 0, 1.2, 0, -0.69, 0, -0.98, -8.6, 0, 8.2)
