@@ -1,0 +1,105 @@
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
+
+uniform vec3 cutout_target_pos = vec3(0.0);
+uniform vec3 cutout_camera_pos = vec3(0.0);
+uniform float cutout_feet_y = 0.0;
+uniform float cutout_active = 0.0;
+uniform float cutout_inner_radius = 1.25;
+uniform float cutout_outer_radius = 2.15;
+
+uniform vec4 albedo_color : source_color = vec4(1.0);
+uniform sampler2D albedo_texture : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
+
+uniform float metallic : hint_range(0.0, 1.0) = 0.0;
+uniform float specular : hint_range(0.0, 1.0) = 0.5;
+uniform sampler2D metallic_texture : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform vec4 metallic_texture_channel = vec4(1.0, 0.0, 0.0, 0.0);
+
+uniform float roughness : hint_range(0.0, 1.0) = 1.0;
+uniform sampler2D roughness_texture : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform vec4 roughness_texture_channel = vec4(1.0, 0.0, 0.0, 0.0);
+
+uniform bool use_normal_map = false;
+uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform float normal_scale : hint_range(-16.0, 16.0) = 1.0;
+
+uniform bool use_emission = false;
+uniform bool has_emission_texture = false;
+uniform int emission_operator = 0;
+uniform vec3 emission_color : source_color = vec3(0.0);
+uniform float emission_energy = 1.0;
+uniform sampler2D emission_texture : source_color, hint_default_black, filter_linear_mipmap, repeat_enable;
+
+uniform bool use_ao = false;
+uniform sampler2D ao_texture : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform vec4 ao_texture_channel = vec4(1.0, 0.0, 0.0, 0.0);
+uniform float ao_light_affect = 0.0;
+
+uniform vec3 uv1_scale = vec3(1.0, 1.0, 1.0);
+uniform vec3 uv1_offset = vec3(0.0, 0.0, 0.0);
+
+varying vec3 v_world_pos;
+
+void vertex() {
+	UV = UV * uv1_scale.xy + uv1_offset.xy;
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	bool is_main_camera = (PROJECTION_MATRIX[3][3] < 0.5) && (distance(CAMERA_POSITION_WORLD, cutout_camera_pos) < 0.35);
+
+	if (cutout_active > 0.001 && is_main_camera) {
+		vec3 cam_to_target = cutout_target_pos - cutout_camera_pos;
+		float cam_dist = length(cam_to_target);
+		if (cam_dist > 0.15) {
+			vec3 ray_dir = cam_to_target / cam_dist;
+			float proj = dot(v_world_pos - cutout_camera_pos, ray_dir);
+			if (proj > 0.0 && proj < cam_dist - 0.08) {
+				float depth_mask = 1.0 - smoothstep(cam_dist - 0.45, cam_dist - 0.10, proj);
+				float height_mask = smoothstep(cutout_feet_y + 0.08, cutout_feet_y + 0.38, v_world_pos.y);
+				vec3 perp = (v_world_pos - cutout_camera_pos) - ray_dir * proj;
+				float projected_dist = length(perp) * (cam_dist / max(proj, 0.35));
+				float radial_mask = 1.0 - smoothstep(cutout_inner_radius, cutout_outer_radius, projected_dist);
+				float cutout = depth_mask * height_mask * radial_mask * cutout_active;
+				if (cutout >= 0.995) {
+					discard;
+				} else if (cutout > 0.001) {
+					float dither = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+					if (cutout > dither) {
+						discard;
+					}
+				}
+			}
+		}
+	}
+
+	vec4 alb = texture(albedo_texture, UV) * albedo_color;
+	ALBEDO = alb.rgb;
+
+	float met_tex = dot(texture(metallic_texture, UV), metallic_texture_channel);
+	METALLIC = met_tex * metallic;
+	SPECULAR = specular;
+
+	float rough_tex = dot(texture(roughness_texture, UV), roughness_texture_channel);
+	ROUGHNESS = rough_tex * roughness;
+
+	if (use_normal_map) {
+		NORMAL_MAP = texture(normal_texture, UV).xyz;
+		NORMAL_MAP_DEPTH = normal_scale;
+	}
+
+	if (use_emission) {
+		vec3 emit_tex = has_emission_texture ? texture(emission_texture, UV).rgb : vec3(0.0);
+		if (emission_operator == 1 && has_emission_texture) {
+			EMISSION = emission_color * emit_tex * emission_energy;
+		} else {
+			EMISSION = (emission_color + emit_tex) * emission_energy;
+		}
+	}
+
+	if (use_ao) {
+		AO = dot(texture(ao_texture, UV), ao_texture_channel);
+		AO_LIGHT_AFFECT = ao_light_affect;
+	}
+}
