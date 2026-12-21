@@ -28,7 +28,7 @@ func _ready() -> void:
 	if _fade_overlay != null:
 		_fade_overlay.color = Color(0.02, 0.02, 0.04, 1.0)
 		var tw := create_tween()
-		tw.tween_property(_fade_overlay, "color:a", 0.0, 0.65).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tw.tween_property(_fade_overlay, "color:a", 0.0, 0.25).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 
 
 func _process(delta: float) -> void:
@@ -61,13 +61,13 @@ func _configure_menu_buttons() -> void:
 		_play_btn.grab_focus()
 
 	if _open_world_btn != null:
-		var ow_enabled: bool = false
+		var fw_enabled: bool = false
 		var loader: Node = get_node_or_null("/root/SceneLoader")
 		if loader != null and loader.has_method("get_world_info"):
-			var ow_info: Dictionary = loader.call("get_world_info", "open_world")
-			ow_enabled = bool(ow_info.get("enabled", false))
-		_open_world_btn.disabled = not ow_enabled
-		_open_world_btn.text = "MUNDO ABIERTO  —  Tierras de Argentum" if ow_enabled else "MUNDO ABIERTO  (Próximamente)"
+			var fw_info: Dictionary = loader.call("get_world_info", "free_world")
+			fw_enabled = bool(fw_info.get("enabled", false))
+		_open_world_btn.disabled = not fw_enabled
+		_open_world_btn.text = "MUNDO LIBRE  —  Tierras de Argentum" if fw_enabled else "MUNDO LIBRE  (Próximamente)"
 		_open_world_btn.pressed.connect(_on_open_world_pressed)
 
 	if _quit_btn != null:
@@ -75,11 +75,11 @@ func _configure_menu_buttons() -> void:
 
 
 func _on_play_pressed() -> void:
-	_start_world_transition("medieval_clearing")
+	_start_world_transition("wave_mode")
 
 
 func _on_open_world_pressed() -> void:
-	_start_world_transition("open_world")
+	_start_world_transition("free_world")
 
 
 func _on_quit_pressed() -> void:
@@ -100,16 +100,10 @@ func _start_world_transition(world_id: String) -> void:
 	if _quit_btn != null:
 		_quit_btn.disabled = true
 
-	if DisplayServer.get_name() == "headless":
-		_trigger_scene_load(world_id)
-		return
-
-	var tw := create_tween().set_parallel(true)
-	if _fade_overlay != null:
-		tw.tween_property(_fade_overlay, "color:a", 1.0, 0.45).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	if _ambient_wind != null:
-		tw.tween_property(_ambient_wind, "volume_db", -42.0, 0.45)
-	tw.chain().tween_callback(_trigger_scene_load.bind(world_id))
+		_ambient_wind.stop()
+
+	_trigger_scene_load(world_id)
 
 
 func _trigger_scene_load(world_id: String) -> void:

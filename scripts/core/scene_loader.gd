@@ -1,7 +1,8 @@
 extends Node
-## Central asynchronous scene loader for Argentum Rapture.
-## Transitions through loading_screen.tscn, uses ResourceLoader threaded loading,
-## and supports waiting for open-world WorldStreamer readiness before revealing the scene.
+## Central scene loader for Argentum Rapture.
+## Separates direct immediate loading (used for Modo Oleada to avoid Godot 4 Vulkan
+## sub-thread preload deadlocks) from safe threaded loading with a stall watchdog
+## (used for the upcoming Mundo Libre open-world streaming scene).
 
 signal load_started(target_path: String, metadata: Dictionary)
 signal load_progress(progress: float, status_text: String)
@@ -10,34 +11,43 @@ signal load_failed(target_path: String, error_text: String)
 
 const TITLE_SCENE_PATH: String = "res://scenes/ui/title_screen.tscn"
 const LOADING_SCENE_PATH: String = "res://scenes/ui/loading_screen.tscn"
+const STALL_FALLBACK_SECONDS: float = 12.0
 
 const WORLDS: Dictionary = {
-	"medieval_clearing": {
-		"title": "Claro Medieval",
-		"subtitle": "Zona de pruebas y combate",
+	"wave_mode": {
+		"title": "Modo Oleada",
+		"subtitle": "Claro Medieval  •  Modo de pruebas por oleadas",
 		"scene_path": "res://scenes/world/medieval_world.tscn",
 		"enabled": true,
 		"is_open_world": false,
+		"use_threaded_load": false,
 	},
-	"open_world": {
-		"title": "Tierras de Argentum",
-		"subtitle": "Mundo abierto en construcción",
+	"free_world": {
+		"title": "Mundo Libre",
+		"subtitle": "Mundo abierto de Argentum  •  En construcción",
 		"scene_path": "res://scenes/world/open_world.tscn",
 		"enabled": false,
 		"is_open_world": true,
+		"use_threaded_load": true,
 	},
+}
+
+const WORLD_ALIASES: Dictionary = {
+	"medieval_clearing": "wave_mode",
+	"open_world": "free_world",
 }
 
 enum Phase {
 	IDLE,
 	WAIT_LOADING_FRAME,
+	DIRECT_LOAD,
 	THREAD_LOADING,
 	WAITING_STREAMER,
 	WAIT_MIN_TIME,
 	FAILED,
 }
 
-@export var min_display_time: float = 0.85
+@export var min_display_time: float = 0.0
 
 var _phase: Phase = Phase.IDLE
 var _target_scene_path: String = ""
@@ -46,6 +56,9 @@ var _current_progress: float = 0.0
 var _current_status: String = ""
 var _last_error: String = ""
 var _elapsed_time: float = 0.0
+var _loading_frames: int = 0
+var _last_raw_progress: float = -1.0
+var _stall_timer: float = 0.0
 var _thread_progress: Array = []
 var _loaded_packed: PackedScene = null
 var _pending_instance: Node = null
@@ -65,9 +78,16 @@ func _process(delta: float) -> void:
 
 	match _phase:
 		Phase.WAIT_LOADING_FRAME:
-			_begin_threaded_request()
+			_loading_frames += 1
+			if bool(_current_metadata.get("use_threaded_load", false)):
+				_begin_threaded_request()
+			elif _loading_frames >= 2:
+				_phase = Phase.DIRECT_LOAD
+				_set_progress(0.5, "Cargando %s..." % str(_current_metadata.get("title", "escena")))
+		Phase.DIRECT_LOAD:
+			_execute_direct_load()
 		Phase.THREAD_LOADING:
-			_poll_threaded_load()
+			_poll_threaded_load(delta)
 		Phase.WAITING_STREAMER:
 			_poll_world_streamer()
 		Phase.WAIT_MIN_TIME:
@@ -96,19 +116,29 @@ func get_last_error() -> String:
 	return _last_error
 
 
-func get_world_info(world_id: String) -> Dictionary:
+func resolve_world_id(world_id: String) -> String:
 	if WORLDS.has(world_id):
-		return WORLDS[world_id].duplicate()
+		return world_id
+	if WORLD_ALIASES.has(world_id):
+		return str(WORLD_ALIASES[world_id])
+	return world_id
+
+
+func get_world_info(world_id: String) -> Dictionary:
+	var resolved: String = resolve_world_id(world_id)
+	if WORLDS.has(resolved):
+		return WORLDS[resolved].duplicate()
 	return {}
 
 
 func load_world(world_id: String) -> bool:
-	if not WORLDS.has(world_id):
-		_fail_load(world_id, "Mundo desconocido: %s" % world_id)
+	var resolved: String = resolve_world_id(world_id)
+	if not WORLDS.has(resolved):
+		_fail_load(world_id, "Modo o mundo desconocido: %s" % world_id)
 		return false
-	var info: Dictionary = WORLDS[world_id]
+	var info: Dictionary = WORLDS[resolved]
 	if not bool(info.get("enabled", false)):
-		_fail_load(str(info.get("scene_path", world_id)), "Este mundo aún no está disponible.")
+		_fail_load(str(info.get("scene_path", resolved)), "Este modo aún no está disponible.")
 		return false
 	var scene_path: String = str(info.get("scene_path", ""))
 	return load_scene(scene_path, info)
@@ -125,10 +155,15 @@ func load_scene(scene_path: String, metadata: Dictionary = {}) -> bool:
 		_current_metadata["title"] = "Argentum Rapture"
 	if not _current_metadata.has("subtitle"):
 		_current_metadata["subtitle"] = ""
+	if not _current_metadata.has("use_threaded_load"):
+		_current_metadata["use_threaded_load"] = bool(_current_metadata.get("is_open_world", false))
 	_current_progress = 0.0
 	_current_status = "Preparando carga..."
 	_last_error = ""
 	_elapsed_time = 0.0
+	_loading_frames = 0
+	_last_raw_progress = -1.0
+	_stall_timer = 0.0
 	_loaded_packed = null
 	_thread_progress.clear()
 
@@ -159,22 +194,41 @@ func return_to_title() -> void:
 	_last_error = ""
 	_current_progress = 0.0
 	_current_status = ""
+	_loading_frames = 0
+	_last_raw_progress = -1.0
+	_stall_timer = 0.0
 	_thread_progress.clear()
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file(TITLE_SCENE_PATH)
 
 
+func _execute_direct_load() -> void:
+	var target: String = _target_scene_path
+	_phase = Phase.IDLE
+	_set_progress(1.0, "Listo.")
+
+	var err: Error = get_tree().change_scene_to_file(target)
+	if err != OK:
+		_fail_load(target, "Error al activar la escena (código %d)." % err)
+		return
+
+	load_finished.emit(target)
+
+
 func _begin_threaded_request() -> void:
 	_set_progress(0.05, "Solicitando recursos del mundo...")
-	var err: Error = ResourceLoader.load_threaded_request(_target_scene_path, "PackedScene", true)
+	_last_raw_progress = 0.0
+	_stall_timer = 0.0
+	# use_sub_threads = false avoids Godot 4 Vulkan WorkerThreadPool deadlocks on nested preloads.
+	var err: Error = ResourceLoader.load_threaded_request(_target_scene_path, "PackedScene", false)
 	if err != OK:
 		_fail_load(_target_scene_path, "No se pudo iniciar la carga en segundo plano (código %d)." % err)
 		return
 	_phase = Phase.THREAD_LOADING
 
 
-func _poll_threaded_load() -> void:
+func _poll_threaded_load(delta: float) -> void:
 	var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(
 		_target_scene_path,
 		_thread_progress
@@ -183,6 +237,16 @@ func _poll_threaded_load() -> void:
 	match status:
 		ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			var raw: float = float(_thread_progress[0]) if _thread_progress.size() > 0 else 0.0
+			if raw > _last_raw_progress + 0.001:
+				_last_raw_progress = raw
+				_stall_timer = 0.0
+			else:
+				_stall_timer += delta
+				if _stall_timer >= STALL_FALLBACK_SECONDS:
+					push_warning("SceneLoader: threaded load stalled at %.0f%%; falling back to direct load." % (raw * 100.0))
+					_phase = Phase.DIRECT_LOAD
+					_set_progress(0.95, "Completando carga directa...")
+					return
 			var scaled: float = 0.08 + clampf(raw, 0.0, 1.0) * (0.62 if bool(_current_metadata.get("is_open_world", false)) else 0.87)
 			_set_progress(scaled, _progress_label_for(raw))
 		ResourceLoader.THREAD_LOAD_LOADED:
@@ -207,7 +271,7 @@ func _begin_open_world_mount() -> void:
 	_pending_loading_scene = get_tree().current_scene
 	_pending_instance = _loaded_packed.instantiate()
 	if _pending_instance == null:
-		_fail_load(_target_scene_path, "No se pudo instanciar el mundo abierto.")
+		_fail_load(_target_scene_path, "No se pudo instanciar el mundo libre.")
 		return
 
 	get_tree().root.add_child(_pending_instance)

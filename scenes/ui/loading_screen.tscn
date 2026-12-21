@@ -160,14 +160,14 @@ theme_override_colors/font_color = Color(0.94, 0.92, 0.86, 1)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.65)
 theme_override_constants/shadow_offset_y = 2
 theme_override_font_sizes/font_size = 22
-text = "Claro Medieval"
+text = "Modo Oleada"
 horizontal_alignment = 1
 
 [node name="SubtitleLabel" type="Label" parent="CanvasLayer/Root/Header"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.78, 0.86, 0.92)
 theme_override_font_sizes/font_size = 14
-text = "Zona de pruebas y combate"
+text = "Claro Medieval  •  Modo de pruebas por oleadas"
 horizontal_alignment = 1
 
 [node name="ErrorCenter" type="CenterContainer" parent="CanvasLayer/Root"]
@@ -250,7 +250,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.95, 0.9, 0.78, 1)
 theme_override_font_sizes/font_size = 15
-text = "Preparando carga..."
+text = "Cargando..."
 
 [node name="PercentLabel" type="Label" parent="CanvasLayer/Root/BottomMargin/FooterPanel/MarginContainer/VBoxContainer/StatusRow"]
 layout_mode = 2

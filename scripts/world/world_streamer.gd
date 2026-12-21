@@ -154,7 +154,7 @@ func _dispatch_load_queue() -> void:
 		var path: String = get_chunk_path(coord)
 		if not ResourceLoader.exists(path):
 			continue
-		var err: Error = ResourceLoader.load_threaded_request(path, "PackedScene", true)
+		var err: Error = ResourceLoader.load_threaded_request(path, "PackedScene", false)
 		if err == OK:
 			_pending_loads[coord] = path
 

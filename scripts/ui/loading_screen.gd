@@ -3,8 +3,8 @@ extends Control
 ## loads scenes asynchronously or streams initial open-world chunks.
 
 const TIPS: Array[String] = [
-	"Las tierras de Argentum se están preparando para soportar streaming continuo de regiones.",
-	"Podés cambiar de clase en cualquier momento dentro del Claro Medieval presionando [C].",
+	"Modo Oleada es la arena de pruebas por oleadas; Mundo Libre reunirá el gran mundo abierto de Argentum.",
+	"Podés cambiar de clase en cualquier momento en Modo Oleada presionando [C].",
 	"Cada clase tiene sus propias reglas de equipamiento: Guerrero, Cazador y Mago.",
 	"Usá el botón derecho para bloquear con escudo, tensar el arco o canalizar un orbe arcano.",
 	"Presioná [Esc] durante la partida para liberar o volver a capturar el cursor.",
@@ -62,7 +62,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_display_progress = move_toward(_display_progress, _target_progress, maxf(delta * 1.4, absf(_target_progress - _display_progress) * delta * 6.0))
+	if _target_progress >= 0.99:
+		_display_progress = _target_progress
+	else:
+		_display_progress = move_toward(_display_progress, _target_progress, maxf(delta * 3.0, absf(_target_progress - _display_progress) * delta * 10.0))
 	if _progress_bar != null:
 		_progress_bar.value = _display_progress * 100.0
 	if _percent_label != null:

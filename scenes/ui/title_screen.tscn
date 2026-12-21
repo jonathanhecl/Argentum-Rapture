@@ -294,7 +294,7 @@ theme_override_styles/normal = SubResource("StyleBoxFlat_btn_primary")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_primary_hover")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_primary_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_primary_hover")
-text = "JUGAR  —  Claro Medieval"
+text = "MODO OLEADA  —  Claro Medieval"
 
 [node name="OpenWorldButton" type="Button" parent="TitleUI/Root/CenterWrap/VBox/MenuPanel/Margin/Buttons"]
 custom_minimum_size = Vector2(0, 44)
@@ -308,7 +308,7 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
-text = "MUNDO ABIERTO  (Próximamente)"
+text = "MUNDO LIBRE  (Próximamente)"
 
 [node name="QuitButton" type="Button" parent="TitleUI/Root/CenterWrap/VBox/MenuPanel/Margin/Buttons"]
 custom_minimum_size = Vector2(0, 42)
