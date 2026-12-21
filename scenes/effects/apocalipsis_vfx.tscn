@@ -1,0 +1,61 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/apocalipsis_vfx.gd" id="1_script"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ember"]
+shading_mode = 0
+albedo_color = Color(2.4, 0.95, 0.16, 1)
+
+[sub_resource type="SphereMesh" id="SphereMesh_ember"]
+material = SubResource("StandardMaterial3D_ember")
+radius = 0.032
+height = 0.064
+radial_segments = 6
+rings = 4
+
+[sub_resource type="Curve" id="Curve_ember_scale"]
+_data = [Vector2(0, 0.6), 0.0, 1.2, 0, 0, Vector2(0.35, 1.0), 0.0, 0.0, 0, 0, Vector2(1, 0.0), -1.8, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="QuadMesh" id="QuadMesh_scorch"]
+size = Vector2(3, 3)
+orientation = 1
+
+[node name="ApocalipsisVfx" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="ModelRoot" type="Node3D" parent="."]
+
+[node name="FireLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+light_color = Color(1, 0.5, 0.12, 1)
+light_energy = 0.0
+omni_range = 8.5
+omni_attenuation = 1.5
+
+[node name="EmberParticles" type="CPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+emitting = false
+amount = 42
+lifetime = 0.95
+randomness = 0.45
+mesh = SubResource("SphereMesh_ember")
+emission_shape = 1
+emission_sphere_radius = 0.78
+direction = Vector3(0, 1, 0)
+spread = 36.0
+gravity = Vector3(0, 0.9, 0)
+initial_velocity_min = 1.5
+initial_velocity_max = 4.2
+scale_amount_curve = SubResource("Curve_ember_scale")
+
+[node name="GroundScorch" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+cast_shadow = 0
+mesh = SubResource("QuadMesh_scorch")
+
+[node name="BlastAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
+volume_db = -0.5
+unit_size = 10.0
+max_distance = 30.0

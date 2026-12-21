@@ -1,0 +1,24 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/pigeon.gd" id="1_pigeon_script"]
+[ext_resource type="PackedScene" path="res://assets/models/characters/pigeon.glb" id="2_pigeon_model"]
+
+[node name="Pigeon" type="Node3D" groups=["pigeons"]]
+script = ExtResource("1_pigeon_script")
+
+[node name="ModelPivot" type="Node3D" parent="."]
+
+[node name="PigeonModel" parent="ModelPivot" instance=ExtResource("2_pigeon_model")]
+transform = Transform3D(-1, 0, -8.74228e-08, 0, 1, 0, 8.74228e-08, 0, -1, 0, 0, 0)
+
+[node name="WingAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.16, 0)
+volume_db = -4.0
+unit_size = 5.0
+max_distance = 22.0
+
+[node name="CooAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.22, 0)
+volume_db = -14.0
+unit_size = 4.0
+max_distance = 18.0

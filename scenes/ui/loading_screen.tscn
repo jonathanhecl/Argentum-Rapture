@@ -1,0 +1,275 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/loading_screen.gd" id="1_script"]
+[ext_resource type="Shader" path="res://assets/shaders/ui_loading_backdrop.gdshader" id="2_backdrop_shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_backdrop"]
+shader = ExtResource("2_backdrop_shader")
+shader_parameter/top_color = Color(0.03, 0.04, 0.08, 1)
+shader_parameter/mid_color = Color(0.07, 0.08, 0.13, 1)
+shader_parameter/horizon_color = Color(0.24, 0.14, 0.06, 1)
+shader_parameter/mist_color = Color(0.68, 0.5, 0.24, 0.18)
+shader_parameter/speed = 0.06
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_footer_panel"]
+content_margin_left = 20.0
+content_margin_top = 16.0
+content_margin_right = 20.0
+content_margin_bottom = 16.0
+bg_color = Color(0.06, 0.07, 0.1, 0.84)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.84, 0.69, 0.36, 0.55)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_progress_bg"]
+bg_color = Color(0.11, 0.12, 0.16, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.58, 0.48, 0.26, 0.45)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_progress_fill"]
+bg_color = Color(0.92, 0.72, 0.28, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_error_panel"]
+content_margin_left = 24.0
+content_margin_top = 20.0
+content_margin_right = 24.0
+content_margin_bottom = 20.0
+bg_color = Color(0.09, 0.06, 0.07, 0.94)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.88, 0.34, 0.28, 0.9)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_normal"]
+content_margin_left = 20.0
+content_margin_top = 10.0
+content_margin_right = 20.0
+content_margin_bottom = 10.0
+bg_color = Color(0.13, 0.14, 0.19, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.86, 0.71, 0.38, 0.85)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_hover"]
+content_margin_left = 20.0
+content_margin_top = 10.0
+content_margin_right = 20.0
+content_margin_bottom = 10.0
+bg_color = Color(0.22, 0.2, 0.15, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.86, 0.42, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="LoadingScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+layer = 100
+
+[node name="Root" type="Control" parent="CanvasLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="CanvasLayer/Root"]
+material = SubResource("ShaderMaterial_backdrop")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Header" type="VBoxContainer" parent="CanvasLayer/Root"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 48.0
+offset_top = 64.0
+offset_right = -48.0
+offset_bottom = 240.0
+grow_horizontal = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="TitleLabel" type="Label" parent="CanvasLayer/Root/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.87, 0.56, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.72)
+theme_override_colors/font_outline_color = Color(0.14, 0.09, 0.03, 0.92)
+theme_override_constants/shadow_offset_y = 4
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 52
+text = "ARGENTUM RAPTURE"
+horizontal_alignment = 1
+
+[node name="RuleCenter" type="CenterContainer" parent="CanvasLayer/Root/Header"]
+layout_mode = 2
+
+[node name="Rule" type="ColorRect" parent="CanvasLayer/Root/Header/RuleCenter"]
+custom_minimum_size = Vector2(360, 2)
+layout_mode = 2
+color = Color(0.9, 0.73, 0.35, 0.78)
+
+[node name="DestinationLabel" type="Label" parent="CanvasLayer/Root/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.92, 0.86, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.65)
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 22
+text = "Claro Medieval"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="CanvasLayer/Root/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.78, 0.86, 0.92)
+theme_override_font_sizes/font_size = 14
+text = "Zona de pruebas y combate"
+horizontal_alignment = 1
+
+[node name="ErrorCenter" type="CenterContainer" parent="CanvasLayer/Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ErrorPanel" type="PanelContainer" parent="CanvasLayer/Root/ErrorCenter"]
+visible = false
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_error_panel")
+
+[node name="MarginContainer" type="MarginContainer" parent="CanvasLayer/Root/ErrorCenter/ErrorPanel"]
+layout_mode = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/Root/ErrorCenter/ErrorPanel/MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ErrorTitle" type="Label" parent="CanvasLayer/Root/ErrorCenter/ErrorPanel/MarginContainer/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.56, 0.5, 1)
+theme_override_font_sizes/font_size = 20
+text = "Error al cargar el mundo"
+horizontal_alignment = 1
+
+[node name="ErrorLabel" type="Label" parent="CanvasLayer/Root/ErrorCenter/ErrorPanel/MarginContainer/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.9, 0.9, 1)
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="BackToTitleButton" type="Button" parent="CanvasLayer/Root/ErrorCenter/ErrorPanel/MarginContainer/VBoxContainer"]
+custom_minimum_size = Vector2(220, 42)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_colors/font_color = Color(0.98, 0.9, 0.68, 1)
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+text = "Volver al inicio"
+
+[node name="BottomMargin" type="MarginContainer" parent="CanvasLayer/Root"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -176.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/margin_left = 72.0
+theme_override_constants/margin_top = 16.0
+theme_override_constants/margin_right = 72.0
+theme_override_constants/margin_bottom = 42.0
+
+[node name="FooterPanel" type="PanelContainer" parent="CanvasLayer/Root/BottomMargin"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_footer_panel")
+
+[node name="MarginContainer" type="MarginContainer" parent="CanvasLayer/Root/BottomMargin/FooterPanel"]
+layout_mode = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/Root/BottomMargin/FooterPanel/MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="StatusRow" type="HBoxContainer" parent="CanvasLayer/Root/BottomMargin/FooterPanel/MarginContainer/VBoxContainer"]
+layout_mode = 2
+
+[node name="StatusLabel" type="Label" parent="CanvasLayer/Root/BottomMargin/FooterPanel/MarginContainer/VBoxContainer/StatusRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.95, 0.9, 0.78, 1)
+theme_override_font_sizes/font_size = 15
+text = "Preparando carga..."
+
+[node name="PercentLabel" type="Label" parent="CanvasLayer/Root/BottomMargin/FooterPanel/MarginContainer/VBoxContainer/StatusRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.42, 1)
+theme_override_font_sizes/font_size = 15
+text = "0%"
+horizontal_alignment = 2
+
+[node name="ProgressBar" type="ProgressBar" parent="CanvasLayer/Root/BottomMargin/FooterPanel/MarginContainer/VBoxContainer"]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_progress_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_progress_fill")
+show_percentage = false
+
+[node name="TipLabel" type="Label" parent="CanvasLayer/Root/BottomMargin/FooterPanel/MarginContainer/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.8, 0.88, 0.88)
+theme_override_font_sizes/font_size = 13
+text = "Las tierras de Argentum se están preparando..."
+horizontal_alignment = 1
+autowrap_mode = 3

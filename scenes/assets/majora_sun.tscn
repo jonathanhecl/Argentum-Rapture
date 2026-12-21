@@ -1,0 +1,134 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/majora_sun.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/environment/majora_sun.glb" id="2_model"]
+[ext_resource type="Shader" path="res://assets/shaders/majora_sun_corona.gdshader" id="3_corona_shader"]
+[ext_resource type="Shader" path="res://assets/shaders/majora_sun_wake.gdshader" id="4_wake_shader"]
+
+[sub_resource type="QuadMesh" id="QuadMesh_corona"]
+size = Vector2(4.4, 4.4)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_corona"]
+shader = ExtResource("3_corona_shader")
+shader_parameter/inner_color = Color(1, 0.74, 0.22, 1)
+shader_parameter/outer_color = Color(1, 0.32, 0.04, 1)
+shader_parameter/corona_intensity = 0.92
+shader_parameter/ominous_intensity = 0.0
+
+[sub_resource type="Curve" id="Curve_ember_scale"]
+_data = [Vector2(0, 0.35), 0.0, 2.0, 0, 0, Vector2(0.25, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), -1.5, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_ember_scale"]
+curve = SubResource("Curve_ember_scale")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_embers"]
+emission_shape = 2
+emission_sphere_radius = 1.35
+direction = Vector3(0, 1, 0)
+spread = 180.0
+initial_velocity_min = 0.08
+initial_velocity_max = 0.22
+gravity = Vector3(0, 0.06, 0)
+scale_min = 0.55
+scale_max = 1.25
+scale_curve = SubResource("CurveTexture_ember_scale")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ember"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+disable_fog = true
+albedo_color = Color(1, 0.78, 0.28, 0.85)
+
+[sub_resource type="SphereMesh" id="QuadMesh_ember"]
+material = SubResource("StandardMaterial3D_ember")
+radius = 0.045
+height = 0.09
+radial_segments = 6
+rings = 4
+
+[sub_resource type="QuadMesh" id="QuadMesh_wake"]
+size = Vector2(3.4, 5.2)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_wake"]
+shader = ExtResource("4_wake_shader")
+shader_parameter/base_color = Color(1, 0.86, 0.34, 1)
+shader_parameter/mid_color = Color(1, 0.42, 0.06, 1)
+shader_parameter/tip_color = Color(0.92, 0.14, 0.02, 1)
+shader_parameter/wake_intensity = 1.15
+shader_parameter/flow_speed = 3.8
+shader_parameter/ominous_intensity = 0.0
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_falling_trails"]
+emission_shape = 2
+emission_sphere_radius = 1.15
+direction = Vector3(0, 1, -0.45)
+spread = 20.0
+initial_velocity_min = 1.8
+initial_velocity_max = 3.8
+gravity = Vector3(0, 1.4, -0.6)
+scale_min = 0.6
+scale_max = 1.6
+scale_curve = SubResource("CurveTexture_ember_scale")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_trail_spark"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+disable_fog = true
+albedo_color = Color(1, 0.56, 0.14, 0.92)
+
+[sub_resource type="SphereMesh" id="QuadMesh_trail_spark"]
+material = SubResource("StandardMaterial3D_trail_spark")
+radius = 0.05
+height = 0.22
+radial_segments = 6
+rings = 4
+
+[node name="MajoraSun" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="SunPivot" type="Node3D" parent="."]
+
+[node name="SunModel" parent="SunPivot" instance=ExtResource("2_model")]
+
+[node name="CoronaHalo" type="MeshInstance3D" parent="SunPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.35)
+cast_shadow = 0
+extra_cull_margin = 16.0
+material_override = SubResource("ShaderMaterial_corona")
+mesh = SubResource("QuadMesh_corona")
+
+[node name="SolarEmbers" type="GPUParticles3D" parent="SunPivot"]
+cast_shadow = 0
+visibility_aabb = AABB(-3, -3, -3, 6, 6, 6)
+amount = 42
+lifetime = 4.5
+process_material = SubResource("ParticleProcessMaterial_embers")
+draw_pass_1 = SubResource("QuadMesh_ember")
+
+[node name="FallingWake" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.939373, 0.342898, 0, -0.342898, 0.939373, 0, 0.2, -0.45)
+
+[node name="WakeQuadA" type="MeshInstance3D" parent="FallingWake"]
+transform = Transform3D(0.927184, 0, 0.374607, 0, 1, 0, -0.374607, 0, 0.927184, 0, 1.85, 0)
+cast_shadow = 0
+extra_cull_margin = 24.0
+material_override = SubResource("ShaderMaterial_wake")
+mesh = SubResource("QuadMesh_wake")
+
+[node name="WakeQuadB" type="MeshInstance3D" parent="FallingWake"]
+transform = Transform3D(0.927184, 0, -0.374607, 0, 1, 0, 0.374607, 0, 0.927184, 0, 1.85, 0)
+cast_shadow = 0
+extra_cull_margin = 24.0
+material_override = SubResource("ShaderMaterial_wake")
+mesh = SubResource("QuadMesh_wake")
+
+[node name="FallingTrails" type="GPUParticles3D" parent="."]
+cast_shadow = 0
+visibility_aabb = AABB(-4, -2, -6, 8, 12, 8)
+amount = 96
+lifetime = 2.4
+process_material = SubResource("ParticleProcessMaterial_falling_trails")
+draw_pass_1 = SubResource("QuadMesh_trail_spark")

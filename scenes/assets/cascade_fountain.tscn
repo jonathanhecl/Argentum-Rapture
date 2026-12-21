@@ -1,0 +1,147 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/environment/cascade_fountain.glb" id="1_model"]
+[ext_resource type="Script" path="res://scripts/cascade_fountain.gd" id="2_script"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_fountain"]
+height = 1.9
+radius = 1.66
+
+[sub_resource type="Gradient" id="Gradient_splash"]
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0.6, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_splash"]
+gradient = SubResource("Gradient_splash")
+width = 32
+height = 32
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
+[sub_resource type="Curve" id="Curve_splash_scale"]
+_data = [Vector2(0, 0.65), 0.0, 1.5, 0, 0, Vector2(0.35, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.15), -1.6, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_splash_scale"]
+curve = SubResource("Curve_splash_scale")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_splash"]
+emission_shape = 1
+emission_sphere_radius = 0.12
+direction = Vector3(0, 1, 0)
+spread = 52.0
+initial_velocity_min = 0.75
+initial_velocity_max = 1.35
+gravity = Vector3(0, -4.8, 0)
+scale_min = 0.55
+scale_max = 1.15
+scale_curve = SubResource("CurveTexture_splash_scale")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_splash"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.76, 0.92, 1, 0.85)
+albedo_texture = SubResource("GradientTexture2D_splash")
+billboard_mode = 3
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+particles_anim_loop = false
+
+[sub_resource type="QuadMesh" id="QuadMesh_splash"]
+material = SubResource("StandardMaterial3D_splash")
+size = Vector2(0.048, 0.048)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_top"]
+emission_shape = 1
+emission_sphere_radius = 0.14
+direction = Vector3(0, 1, 0)
+spread = 42.0
+initial_velocity_min = 0.55
+initial_velocity_max = 0.95
+gravity = Vector3(0, -5, 0)
+scale_min = 0.5
+scale_max = 1.05
+scale_curve = SubResource("CurveTexture_splash_scale")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_top"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.72, 0.9, 1, 0.8)
+albedo_texture = SubResource("GradientTexture2D_splash")
+billboard_mode = 3
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+particles_anim_loop = false
+
+[sub_resource type="QuadMesh" id="QuadMesh_top"]
+material = SubResource("StandardMaterial3D_top")
+size = Vector2(0.042, 0.042)
+
+[node name="CascadeFountain" type="StaticBody3D" groups=["surface_stone"]]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("2_script")
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+shape = SubResource("CylinderShape3D_fountain")
+
+[node name="SplashEast" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.08, 0.32, 0)
+cast_shadow = 0
+visibility_aabb = AABB(-0.8, -0.4, -0.8, 1.6, 1.2, 1.6)
+amount = 22
+lifetime = 0.55
+preprocess = 0.6
+process_material = SubResource("ParticleProcessMaterial_splash")
+draw_pass_1 = SubResource("QuadMesh_splash")
+
+[node name="SplashWest" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.08, 0.32, 0)
+cast_shadow = 0
+visibility_aabb = AABB(-0.8, -0.4, -0.8, 1.6, 1.2, 1.6)
+amount = 22
+lifetime = 0.55
+preprocess = 0.6
+process_material = SubResource("ParticleProcessMaterial_splash")
+draw_pass_1 = SubResource("QuadMesh_splash")
+
+[node name="SplashSouth" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.32, 1.08)
+cast_shadow = 0
+visibility_aabb = AABB(-0.8, -0.4, -0.8, 1.6, 1.2, 1.6)
+amount = 22
+lifetime = 0.55
+preprocess = 0.6
+process_material = SubResource("ParticleProcessMaterial_splash")
+draw_pass_1 = SubResource("QuadMesh_splash")
+
+[node name="SplashNorth" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.32, -1.08)
+cast_shadow = 0
+visibility_aabb = AABB(-0.8, -0.4, -0.8, 1.6, 1.2, 1.6)
+amount = 22
+lifetime = 0.55
+preprocess = 0.6
+process_material = SubResource("ParticleProcessMaterial_splash")
+draw_pass_1 = SubResource("QuadMesh_splash")
+
+[node name="TopBubbles" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.82, 0)
+cast_shadow = 0
+visibility_aabb = AABB(-0.6, -0.4, -0.6, 1.2, 1, 1.2)
+amount = 28
+lifetime = 0.48
+preprocess = 0.5
+process_material = SubResource("ParticleProcessMaterial_top")
+draw_pass_1 = SubResource("QuadMesh_top")
+
+[node name="WaterSheenLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
+light_color = Color(0.55, 0.82, 1, 1)
+light_energy = 0.55
+shadow_enabled = false
+omni_range = 4.2

@@ -1,0 +1,406 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/arcane_portal.gd" id="1_script"]
+[ext_resource type="Shader" path="res://assets/shaders/portal_wormhole_3d.gdshader" id="2_wormhole_shader"]
+[ext_resource type="Shader" path="res://assets/shaders/portal_core_3d.gdshader" id="3_core_shader"]
+[ext_resource type="Shader" path="res://assets/shaders/portal_ribbon_3d.gdshader" id="4_ribbon_shader"]
+[ext_resource type="Shader" path="res://assets/shaders/portal_rim_3d.gdshader" id="5_rim_shader"]
+[ext_resource type="Shader" path="res://assets/shaders/portal_ground_pool.gdshader" id="6_ground_shader"]
+[ext_resource type="Shader" path="res://assets/shaders/portal_sparkle.gdshader" id="7_sparkle_shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_wormhole_body"]
+render_priority = 1
+shader = ExtResource("2_wormhole_shader")
+shader_parameter/surge = 0.0
+shader_parameter/proximity = 0.0
+shader_parameter/time_offset = 0.0
+shader_parameter/flow_speed = 1.65
+shader_parameter/outer_color = Color(0.04, 0.36, 1, 1)
+shader_parameter/mid_color = Color(0.2, 0.74, 1, 1)
+shader_parameter/core_color = Color(0.95, 0.99, 1, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_inner_singularity"]
+render_priority = 2
+shader = ExtResource("3_core_shader")
+shader_parameter/surge = 0.0
+shader_parameter/proximity = 0.0
+shader_parameter/time_offset = 0.0
+shader_parameter/outer_color = Color(0.04, 0.36, 1, 1)
+shader_parameter/mid_color = Color(0.2, 0.74, 1, 1)
+shader_parameter/core_color = Color(0.95, 0.99, 1, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_energy_ribbons"]
+render_priority = 3
+shader = ExtResource("4_ribbon_shader")
+shader_parameter/surge = 0.0
+shader_parameter/proximity = 0.0
+shader_parameter/time_offset = 0.0
+shader_parameter/outer_color = Color(0.08, 0.52, 1, 1)
+shader_parameter/core_color = Color(0.95, 0.99, 1, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_rim_3d"]
+render_priority = 3
+shader = ExtResource("5_rim_shader")
+shader_parameter/surge = 0.0
+shader_parameter/proximity = 0.0
+shader_parameter/time_offset = 0.0
+shader_parameter/intensity = 0.95
+shader_parameter/rim_color = Color(0.14, 0.62, 1, 1)
+shader_parameter/core_color = Color(0.92, 0.98, 1, 1)
+
+[sub_resource type="TorusMesh" id="TorusMesh_rim"]
+inner_radius = 0.62
+outer_radius = 0.9
+rings = 44
+ring_segments = 20
+
+[sub_resource type="Gradient" id="Gradient_sparkle_color"]
+offsets = PackedFloat32Array(0, 0.22, 0.68, 1)
+colors = PackedColorArray(0.7, 0.92, 1, 0, 1, 1, 1, 1, 0.28, 0.76, 1, 0.9, 0.08, 0.42, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_sparkle_color"]
+gradient = SubResource("Gradient_sparkle_color")
+
+[sub_resource type="Gradient" id="Gradient_suction_color"]
+offsets = PackedFloat32Array(0, 0.25, 0.75, 1)
+colors = PackedColorArray(0.14, 0.55, 1, 0, 0.48, 0.86, 1, 0.95, 0.96, 0.99, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_suction_color"]
+gradient = SubResource("Gradient_suction_color")
+
+[sub_resource type="Gradient" id="Gradient_pull_color"]
+offsets = PackedFloat32Array(0, 0.16, 0.65, 1)
+colors = PackedColorArray(0.94, 0.99, 1, 0, 0.82, 0.96, 1, 1, 0.2, 0.68, 1, 0.75, 0.04, 0.36, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_pull_color"]
+gradient = SubResource("Gradient_pull_color")
+
+[sub_resource type="Curve" id="Curve_sparkle_twinkle"]
+_data = [Vector2(0, 0.1), 0.0, 4.0, 0, 0, Vector2(0.22, 1), 0.0, -2.5, 0, 0, Vector2(0.45, 0.45), 0.0, 2.2, 0, 0, Vector2(0.68, 1), 0.0, -1.6, 0, 0, Vector2(1, 0), -2.5, 0.0, 0, 0]
+point_count = 5
+
+[sub_resource type="CurveTexture" id="CurveTexture_sparkle_twinkle"]
+curve = SubResource("Curve_sparkle_twinkle")
+
+[sub_resource type="Curve" id="Curve_stream_scale"]
+_data = [Vector2(0, 0.2), 0.0, 3.2, 0, 0, Vector2(0.32, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.05), -1.6, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_stream_scale"]
+curve = SubResource("Curve_stream_scale")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_suction"]
+particle_flag_align_y = true
+emission_shape_offset = Vector3(0, 0, -1.75)
+emission_shape = 3
+emission_box_extents = Vector3(1.9, 2.0, 1.1)
+direction = Vector3(0, 0, 1)
+spread = 35.0
+initial_velocity_min = 0.9
+initial_velocity_max = 1.9
+gravity = Vector3(0, 0, 0)
+radial_accel_min = -6.8
+radial_accel_max = -4.6
+tangential_accel_min = 1.4
+tangential_accel_max = 2.8
+scale_min = 0.18
+scale_max = 0.4
+scale_curve = SubResource("CurveTexture_stream_scale")
+color_ramp = SubResource("GradientTexture1D_suction_color")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sparkle_streak"]
+render_priority = 4
+shader = ExtResource("7_sparkle_shader")
+shader_parameter/hdr_boost = 2.5
+shader_parameter/sparkle_style = 2
+
+[sub_resource type="QuadMesh" id="QuadMesh_particle"]
+size = Vector2(1, 1)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_link_pull"]
+particle_flag_align_y = true
+emission_shape = 1
+emission_sphere_radius = 0.45
+direction = Vector3(0, 0.04, 1)
+spread = 10.0
+initial_velocity_min = 2.6
+initial_velocity_max = 4.6
+gravity = Vector3(0, 0, 0)
+damping_min = 0.8
+damping_max = 1.4
+scale_min = 0.12
+scale_max = 0.26
+scale_curve = SubResource("CurveTexture_stream_scale")
+color_ramp = SubResource("GradientTexture1D_pull_color")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_pull_sparkles"]
+emission_shape = 1
+emission_sphere_radius = 0.42
+direction = Vector3(0, 0.05, 1)
+spread = 15.0
+initial_velocity_min = 1.6
+initial_velocity_max = 3.2
+gravity = Vector3(0, 0.08, 0)
+damping_min = 0.6
+damping_max = 1.1
+scale_min = 0.08
+scale_max = 0.2
+scale_curve = SubResource("CurveTexture_sparkle_twinkle")
+color_ramp = SubResource("GradientTexture1D_pull_color")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sparkle_star"]
+render_priority = 4
+shader = ExtResource("7_sparkle_shader")
+shader_parameter/hdr_boost = 2.6
+shader_parameter/sparkle_style = 0
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_sparkles"]
+emission_shape = 6
+emission_ring_axis = Vector3(0, 0, 1)
+emission_ring_height = 0.45
+emission_ring_radius = 0.96
+emission_ring_inner_radius = 0.46
+direction = Vector3(0, 1, 0)
+spread = 180.0
+initial_velocity_min = 0.08
+initial_velocity_max = 0.26
+gravity = Vector3(0, 0.22, 0)
+radial_accel_min = -0.35
+radial_accel_max = 0.25
+tangential_accel_min = 0.55
+tangential_accel_max = 1.2
+damping_min = 0.3
+damping_max = 0.7
+scale_min = 0.09
+scale_max = 0.22
+scale_curve = SubResource("CurveTexture_sparkle_twinkle")
+color_ramp = SubResource("GradientTexture1D_sparkle_color")
+
+[sub_resource type="Gradient" id="Gradient_wisp_color"]
+offsets = PackedFloat32Array(0, 0.2, 0.75, 1)
+colors = PackedColorArray(0.3, 0.75, 1, 0, 0.85, 0.97, 1, 0.9, 0.18, 0.65, 1, 0.7, 0.05, 0.35, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_wisp_color"]
+gradient = SubResource("Gradient_wisp_color")
+
+[sub_resource type="Curve" id="Curve_wisp_scale"]
+_data = [Vector2(0, 0.15), 0.0, 2.8, 0, 0, Vector2(0.38, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), -1.8, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_wisp_scale"]
+curve = SubResource("Curve_wisp_scale")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_wisps"]
+emission_shape = 1
+emission_sphere_radius = 1.15
+direction = Vector3(0, 1, 0)
+spread = 180.0
+initial_velocity_min = 0.1
+initial_velocity_max = 0.34
+gravity = Vector3(0, 0.3, 0)
+orbit_velocity_min = -0.35
+orbit_velocity_max = 0.35
+radial_accel_min = -0.25
+radial_accel_max = 0.15
+damping_min = 0.4
+damping_max = 0.9
+scale_min = 0.16
+scale_max = 0.36
+scale_curve = SubResource("CurveTexture_wisp_scale")
+color_ramp = SubResource("GradientTexture1D_wisp_color")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sparkle_orb"]
+render_priority = 3
+shader = ExtResource("7_sparkle_shader")
+shader_parameter/hdr_boost = 1.9
+shader_parameter/sparkle_style = 1
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_burst"]
+emission_shape = 1
+emission_sphere_radius = 0.7
+direction = Vector3(0, 1, 0)
+spread = 180.0
+initial_velocity_min = 1.8
+initial_velocity_max = 4.2
+gravity = Vector3(0, 0.85, 0)
+tangential_accel_min = 0.8
+tangential_accel_max = 2.2
+damping_min = 1.4
+damping_max = 2.4
+scale_min = 0.14
+scale_max = 0.34
+scale_curve = SubResource("CurveTexture_sparkle_twinkle")
+color_ramp = SubResource("GradientTexture1D_sparkle_color")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ground_pool"]
+render_priority = 1
+shader = ExtResource("6_ground_shader")
+shader_parameter/surge = 0.0
+shader_parameter/proximity = 0.0
+shader_parameter/time_offset = 0.0
+shader_parameter/pull_stretch = 0.28
+shader_parameter/outer_color = Color(0.1, 0.48, 1, 1)
+shader_parameter/core_color = Color(0.92, 0.98, 1, 1)
+
+[sub_resource type="QuadMesh" id="QuadMesh_ground_pool"]
+size = Vector2(2.8, 3.3)
+orientation = 1
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_trigger"]
+height = 2.3
+radius = 0.85
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_proximity"]
+radius = 4.5
+
+[node name="ArcanePortal" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.42, 0)
+
+[node name="WormholeAxis" type="Node3D" parent="VisualRoot"]
+
+[node name="WormholeBody" type="MeshInstance3D" parent="VisualRoot/WormholeAxis"]
+cast_shadow = 0
+extra_cull_margin = 3.0
+material_override = SubResource("ShaderMaterial_wormhole_body")
+
+[node name="InnerSingularity" type="MeshInstance3D" parent="VisualRoot/WormholeAxis"]
+cast_shadow = 0
+extra_cull_margin = 2.0
+material_override = SubResource("ShaderMaterial_inner_singularity")
+
+[node name="EnergyRibbons" type="MeshInstance3D" parent="VisualRoot/WormholeAxis"]
+cast_shadow = 0
+extra_cull_margin = 3.0
+material_override = SubResource("ShaderMaterial_energy_ribbons")
+
+[node name="RimVolume" type="MeshInstance3D" parent="VisualRoot/WormholeAxis"]
+transform = Transform3D(0.76, 0, 0, 0, 0, -1.18, 0, 0.55, 0, 0, 0, 0)
+cast_shadow = 0
+extra_cull_margin = 2.0
+material_override = SubResource("ShaderMaterial_rim_3d")
+mesh = SubResource("TorusMesh_rim")
+
+[node name="SuctionLightParticles" type="GPUParticles3D" parent="VisualRoot/WormholeAxis"]
+cast_shadow = 0
+visibility_aabb = AABB(-4, -4, -5, 8, 8, 8)
+amount = 84
+lifetime = 0.85
+preprocess = 0.6
+local_coords = true
+material_override = SubResource("ShaderMaterial_sparkle_streak")
+process_material = SubResource("ParticleProcessMaterial_suction")
+draw_pass_1 = SubResource("QuadMesh_particle")
+
+[node name="LinkPullParticles" type="GPUParticles3D" parent="VisualRoot/WormholeAxis"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.55)
+cast_shadow = 0
+visibility_aabb = AABB(-5, -4, -3, 10, 8, 12)
+amount = 48
+lifetime = 1.15
+preprocess = 0.8
+material_override = SubResource("ShaderMaterial_sparkle_streak")
+process_material = SubResource("ParticleProcessMaterial_link_pull")
+draw_pass_1 = SubResource("QuadMesh_particle")
+
+[node name="LinkPullSparkles" type="GPUParticles3D" parent="VisualRoot/WormholeAxis"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.45)
+cast_shadow = 0
+visibility_aabb = AABB(-5, -4, -3, 10, 8, 10)
+amount = 32
+lifetime = 1.35
+preprocess = 0.8
+material_override = SubResource("ShaderMaterial_sparkle_star")
+process_material = SubResource("ParticleProcessMaterial_pull_sparkles")
+draw_pass_1 = SubResource("QuadMesh_particle")
+
+[node name="AmbientSparkles" type="GPUParticles3D" parent="VisualRoot/WormholeAxis"]
+cast_shadow = 0
+visibility_aabb = AABB(-3, -3, -3, 6, 6, 6)
+amount = 56
+lifetime = 2.4
+preprocess = 1.2
+material_override = SubResource("ShaderMaterial_sparkle_star")
+process_material = SubResource("ParticleProcessMaterial_sparkles")
+draw_pass_1 = SubResource("QuadMesh_particle")
+
+[node name="EssenceWisps" type="GPUParticles3D" parent="VisualRoot/WormholeAxis"]
+cast_shadow = 0
+visibility_aabb = AABB(-3, -3, -3, 6, 6, 6)
+amount = 28
+lifetime = 1.8
+preprocess = 0.9
+material_override = SubResource("ShaderMaterial_sparkle_orb")
+process_material = SubResource("ParticleProcessMaterial_wisps")
+draw_pass_1 = SubResource("QuadMesh_particle")
+
+[node name="TeleportBurst" type="GPUParticles3D" parent="VisualRoot/WormholeAxis"]
+cast_shadow = 0
+visibility_aabb = AABB(-5, -5, -5, 10, 10, 10)
+emitting = false
+amount = 110
+lifetime = 1.05
+one_shot = true
+explosiveness = 0.85
+material_override = SubResource("ShaderMaterial_sparkle_star")
+process_material = SubResource("ParticleProcessMaterial_burst")
+draw_pass_1 = SubResource("QuadMesh_particle")
+
+[node name="PortalLight" type="OmniLight3D" parent="VisualRoot/WormholeAxis"]
+light_color = Color(0.24, 0.68, 1, 1)
+light_energy = 2.5
+omni_range = 8.5
+omni_attenuation = 1.4
+
+[node name="PullTipLight" type="OmniLight3D" parent="VisualRoot/WormholeAxis"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.75)
+light_color = Color(0.42, 0.84, 1, 1)
+light_energy = 1.25
+omni_range = 5.0
+omni_attenuation = 1.5
+
+[node name="GroundEssence" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+cast_shadow = 0
+extra_cull_margin = 2.0
+material_override = SubResource("ShaderMaterial_ground_pool")
+mesh = SubResource("QuadMesh_ground_pool")
+
+[node name="GroundLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.24, 0)
+light_color = Color(0.65, 0.92, 1, 1)
+light_energy = 1.45
+omni_range = 3.8
+omni_attenuation = 1.6
+
+[node name="TriggerArea" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 2
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="TriggerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, 0)
+shape = SubResource("CylinderShape3D_trigger")
+
+[node name="ProximityArea" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 2
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ProximityArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+shape = SubResource("SphereShape3D_proximity")
+
+[node name="AmbientHum" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+volume_db = -10.5
+unit_size = 6.0
+max_distance = 16.0
+
+[node name="TeleportAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+volume_db = -1.5
+unit_size = 10.0
+max_distance = 24.0

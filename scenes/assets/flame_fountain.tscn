@@ -1,0 +1,81 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/environment/flame_fountain.glb" id="1_model"]
+[ext_resource type="Script" path="res://scripts/flame_fountain.gd" id="2_script"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_fountain"]
+height = 1.9
+radius = 1.66
+
+[sub_resource type="Curve" id="Curve_ember_scale"]
+_data = [Vector2(0, 0.75), 0.0, 1.2, 0, 0, Vector2(0.35, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), -1.8, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_ember_scale"]
+curve = SubResource("Curve_ember_scale")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_embers"]
+emission_shape = 1
+emission_sphere_radius = 0.14
+direction = Vector3(0, 1, 0)
+spread = 28.0
+initial_velocity_min = 0.45
+initial_velocity_max = 0.95
+gravity = Vector3(0, 0.18, 0)
+scale_min = 0.45
+scale_max = 1.0
+scale_curve = SubResource("CurveTexture_ember_scale")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ember"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+albedo_color = Color(1, 0.72, 0.22, 0.85)
+billboard_mode = 3
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+particles_anim_loop = false
+
+[sub_resource type="QuadMesh" id="QuadMesh_ember"]
+material = SubResource("StandardMaterial3D_ember")
+size = Vector2(0.04, 0.04)
+
+[node name="FlameFountain" type="StaticBody3D" groups=["surface_stone"]]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("2_script")
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+shape = SubResource("CylinderShape3D_fountain")
+
+[node name="FlameLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.42, 0)
+light_color = Color(1, 0.58, 0.18, 1)
+light_energy = 2.85
+light_volumetric_fog_energy = 1.6
+shadow_enabled = true
+shadow_bias = 0.08
+shadow_blur = 2.2
+omni_range = 12.5
+omni_attenuation = 1.4
+
+[node name="BrazierFillLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.98, 0)
+light_color = Color(1, 0.44, 0.1, 1)
+light_energy = 1.15
+light_volumetric_fog_energy = 0.6
+shadow_enabled = false
+omni_range = 3.8
+omni_attenuation = 1.8
+
+[node name="FlameEmbers" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.96, 0)
+cast_shadow = 0
+visibility_aabb = AABB(-1.5, -0.5, -1.5, 3, 3.5, 3)
+amount = 18
+lifetime = 1.9
+process_material = SubResource("ParticleProcessMaterial_embers")
+draw_pass_1 = SubResource("QuadMesh_ember")

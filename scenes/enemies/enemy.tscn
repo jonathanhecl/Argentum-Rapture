@@ -1,0 +1,59 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy_controller.gd" id="1_script"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_enemy"]
+radius = 0.42
+height = 1.66
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bg"]
+shading_mode = 0
+albedo_color = Color(0.12, 0.1, 0.1, 0.85)
+transparency = 1
+
+[sub_resource type="QuadMesh" id="QuadMesh_bg"]
+material = SubResource("StandardMaterial3D_bg")
+size = Vector2(0.96, 0.12)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fill"]
+shading_mode = 0
+albedo_color = Color(0.86, 0.18, 0.16, 1)
+
+[sub_resource type="QuadMesh" id="QuadMesh_fill"]
+material = SubResource("StandardMaterial3D_fill")
+size = Vector2(0.9, 0.08)
+
+[node name="Enemy" type="CharacterBody3D" groups=["enemies"]]
+collision_layer = 16
+collision_mask = 17
+floor_snap_length = 0.25
+floor_max_angle = 0.85
+script = ExtResource("1_script")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.83, 0)
+shape = SubResource("CapsuleShape3D_enemy")
+
+[node name="ModelPivot" type="Node3D" parent="."]
+
+[node name="HealthBar" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.08, 0)
+
+[node name="Background" type="MeshInstance3D" parent="HealthBar"]
+mesh = SubResource("QuadMesh_bg")
+
+[node name="Fill" type="MeshInstance3D" parent="HealthBar"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.01)
+mesh = SubResource("QuadMesh_fill")
+
+[node name="EnemyAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+volume_db = -1.5
+unit_size = 8.0
+max_distance = 22.0
+
+[node name="VoiceAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.48, 0)
+volume_db = -1.0
+unit_size = 9.0
+max_distance = 24.0

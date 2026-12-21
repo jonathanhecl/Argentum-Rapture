@@ -1,0 +1,361 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/title_screen.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/assets/ground_meadow.tscn" id="2_ground"]
+[ext_resource type="PackedScene" path="res://scenes/assets/flame_fountain.tscn" id="3_fountain"]
+[ext_resource type="PackedScene" path="res://scenes/assets/majora_sun.tscn" id="4_sun"]
+[ext_resource type="PackedScene" path="res://scenes/assets/tree_oak.tscn" id="5_oak"]
+[ext_resource type="PackedScene" path="res://scenes/assets/tree_pine.tscn" id="6_pine"]
+[ext_resource type="PackedScene" path="res://scenes/assets/rock_cluster.tscn" id="7_rock"]
+[ext_resource type="AudioStream" path="res://assets/audio/ambient_wind_trees.wav" id="8_wind_wav"]
+[ext_resource type="Script" path="res://scripts/ambient_audio.gd" id="9_ambient_audio"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_twilight"]
+sky_top_color = Color(0.05, 0.07, 0.16, 1)
+sky_horizon_color = Color(0.46, 0.28, 0.18, 1)
+ground_bottom_color = Color(0.04, 0.05, 0.05, 1)
+ground_horizon_color = Color(0.18, 0.12, 0.09, 1)
+sun_angle_max = 0.0
+
+[sub_resource type="Sky" id="Sky_twilight"]
+sky_material = SubResource("ProceduralSkyMaterial_twilight")
+
+[sub_resource type="Environment" id="Environment_title"]
+background_mode = 2
+sky = SubResource("Sky_twilight")
+ambient_light_source = 3
+ambient_light_sky_contribution = 0.42
+tonemap_mode = 2
+tonemap_exposure = 0.92
+tonemap_white = 4.0
+glow_enabled = true
+glow_intensity = 0.42
+glow_bloom = 0.12
+glow_hdr_threshold = 1.05
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.24, 0.18, 0.18, 1)
+fog_light_energy = 0.72
+fog_density = 0.82
+fog_aerial_perspective = 0.4
+fog_sky_affect = 0.5
+fog_depth_begin = 14.0
+fog_depth_end = 62.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_menu_panel"]
+content_margin_left = 24.0
+content_margin_top = 20.0
+content_margin_right = 24.0
+content_margin_bottom = 20.0
+bg_color = Color(0.05, 0.06, 0.09, 0.74)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.86, 0.71, 0.36, 0.62)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_primary"]
+content_margin_left = 22.0
+content_margin_top = 12.0
+content_margin_right = 22.0
+content_margin_bottom = 12.0
+bg_color = Color(0.2, 0.15, 0.07, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.95, 0.78, 0.35, 0.92)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_primary_hover"]
+content_margin_left = 22.0
+content_margin_top = 12.0
+content_margin_right = 22.0
+content_margin_bottom = 12.0
+bg_color = Color(0.32, 0.24, 0.1, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.9, 0.5, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_normal"]
+content_margin_left = 22.0
+content_margin_top = 10.0
+content_margin_right = 22.0
+content_margin_bottom = 10.0
+bg_color = Color(0.09, 0.1, 0.14, 0.88)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.68, 0.57, 0.32, 0.6)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_hover"]
+content_margin_left = 22.0
+content_margin_top = 10.0
+content_margin_right = 22.0
+content_margin_bottom = 10.0
+bg_color = Color(0.16, 0.16, 0.2, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.95, 0.81, 0.4, 0.95)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_disabled"]
+content_margin_left = 22.0
+content_margin_top = 10.0
+content_margin_right = 22.0
+content_margin_bottom = 10.0
+bg_color = Color(0.07, 0.08, 0.11, 0.62)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.4, 0.37, 0.3, 0.38)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="TitleScreen" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_title")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, 0.321394, -0.55667, 0, 0.866025, 0.5, 0.642788, -0.383022, 0.663414, -8, 10, 12)
+light_color = Color(1, 0.72, 0.46, 1)
+light_energy = 0.88
+shadow_enabled = true
+
+[node name="CameraPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 12.2)
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot"]
+transform = Transform3D(1, 0, 0, 0, 0.994522, -0.104528, 0, 0.104528, 0.994522, 0, 0, 0)
+current = true
+fov = 52.0
+
+[node name="Backdrop" type="Node3D" parent="."]
+
+[node name="GroundMeadow" parent="Backdrop" instance=ExtResource("2_ground")]
+
+[node name="FlameFountain" parent="Backdrop" instance=ExtResource("3_fountain")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.5)
+
+[node name="MajoraSun" parent="Backdrop" instance=ExtResource("4_sun")]
+transform = Transform3D(9, 0, 0, 0, 9, 0, 0, 0, 9, 0, 22, -58)
+track_player = false
+enable_slow_descent = false
+affect_world_sky = false
+
+[node name="TreeOak_Left" parent="Backdrop" instance=ExtResource("5_oak")]
+transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, -9.8, 0, -5.2)
+
+[node name="TreeOak_Right" parent="Backdrop" instance=ExtResource("5_oak")]
+transform = Transform3D(0.95, 0, 0.8, 0, 1.25, 0, -0.8, 0, 0.95, 10.4, 0, -6.4)
+
+[node name="TreePine_Left" parent="Backdrop" instance=ExtResource("6_pine")]
+transform = Transform3D(1.15, 0, 0, 0, 1.25, 0, 0, 0, 1.15, -5.8, 0, -11.5)
+
+[node name="TreePine_Right" parent="Backdrop" instance=ExtResource("6_pine")]
+transform = Transform3D(1.1, 0, 0, 0, 1.2, 0, 0, 0, 1.1, 6.2, 0, -12.0)
+
+[node name="RockCluster_Left" parent="Backdrop" instance=ExtResource("7_rock")]
+transform = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, -6.0, 0, 3.8)
+
+[node name="RockCluster_Right" parent="Backdrop" instance=ExtResource("7_rock")]
+transform = Transform3D(0.9, 0, -0.6, 0, 1.0, 0, 0.6, 0, 0.9, 6.5, 0, 4.4)
+
+[node name="AmbientWind" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("8_wind_wav")
+volume_db = -14.0
+autoplay = true
+script = ExtResource("9_ambient_audio")
+
+[node name="TitleUI" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="Root" type="Control" parent="TitleUI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="BackdropTint" type="ColorRect" parent="TitleUI/Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.03, 0.06, 0.42)
+
+[node name="CenterWrap" type="CenterContainer" parent="TitleUI/Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="TitleUI/Root/CenterWrap"]
+layout_mode = 2
+theme_override_constants/separation = 26
+alignment = 1
+
+[node name="HeroHeader" type="VBoxContainer" parent="TitleUI/Root/CenterWrap/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="EyebrowLabel" type="Label" parent="TitleUI/Root/CenterWrap/VBox/HeroHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.78, 0.45, 0.92)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.7)
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 13
+text = "CRÓNICAS DEL MUNDO ABIERTO"
+horizontal_alignment = 1
+
+[node name="TitleLabel" type="Label" parent="TitleUI/Root/CenterWrap/VBox/HeroHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.99, 0.89, 0.58, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.82)
+theme_override_colors/font_outline_color = Color(0.14, 0.08, 0.02, 0.95)
+theme_override_constants/shadow_offset_y = 6
+theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 64
+text = "ARGENTUM RAPTURE"
+horizontal_alignment = 1
+
+[node name="RuleCenter" type="CenterContainer" parent="TitleUI/Root/CenterWrap/VBox/HeroHeader"]
+layout_mode = 2
+
+[node name="Rule" type="ColorRect" parent="TitleUI/Root/CenterWrap/VBox/HeroHeader/RuleCenter"]
+custom_minimum_size = Vector2(440, 2)
+layout_mode = 2
+color = Color(0.94, 0.76, 0.36, 0.85)
+
+[node name="SubtitleLabel" type="Label" parent="TitleUI/Root/CenterWrap/VBox/HeroHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.9, 0.94, 0.92)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.75)
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 17
+text = "Forjá tu destino en las tierras que están por despertar"
+horizontal_alignment = 1
+
+[node name="MenuPanel" type="PanelContainer" parent="TitleUI/Root/CenterWrap/VBox"]
+custom_minimum_size = Vector2(410, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_styles/panel = SubResource("StyleBoxFlat_menu_panel")
+
+[node name="Margin" type="MarginContainer" parent="TitleUI/Root/CenterWrap/VBox/MenuPanel"]
+layout_mode = 2
+
+[node name="Buttons" type="VBoxContainer" parent="TitleUI/Root/CenterWrap/VBox/MenuPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PlayButton" type="Button" parent="TitleUI/Root/CenterWrap/VBox/MenuPanel/Margin/Buttons"]
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.93, 0.72, 1)
+theme_override_colors/font_hover_color = Color(1, 0.97, 0.85, 1)
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_primary")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_primary_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_primary_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_primary_hover")
+text = "JUGAR  —  Claro Medieval"
+
+[node name="OpenWorldButton" type="Button" parent="TitleUI/Root/CenterWrap/VBox/MenuPanel/Margin/Buttons"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+disabled = true
+theme_override_colors/font_color = Color(0.88, 0.9, 0.94, 1)
+theme_override_colors/font_disabled_color = Color(0.6, 0.62, 0.68, 0.72)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "MUNDO ABIERTO  (Próximamente)"
+
+[node name="QuitButton" type="Button" parent="TitleUI/Root/CenterWrap/VBox/MenuPanel/Margin/Buttons"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.84, 0.82, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+text = "SALIR"
+
+[node name="FooterMargin" type="MarginContainer" parent="TitleUI/Root"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -46.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/margin_left = 28.0
+theme_override_constants/margin_right = 28.0
+theme_override_constants/margin_bottom = 14.0
+
+[node name="FooterRow" type="HBoxContainer" parent="TitleUI/Root/FooterMargin"]
+layout_mode = 2
+
+[node name="VersionLabel" type="Label" parent="TitleUI/Root/FooterMargin/FooterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.76, 0.74, 0.7, 0.75)
+theme_override_font_sizes/font_size = 12
+text = "Argentum Rapture  •  Pre-Alpha"
+
+[node name="EngineLabel" type="Label" parent="TitleUI/Root/FooterMargin/FooterRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.74, 0.7, 0.75)
+theme_override_font_sizes/font_size = 12
+text = "Godot 4.7  •  Forward Plus"
+horizontal_alignment = 2
+
+[node name="FadeOverlay" type="ColorRect" parent="TitleUI"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.02, 0.04, 0)
