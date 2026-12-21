@@ -32,11 +32,6 @@ const WORLDS: Dictionary = {
 	},
 }
 
-const WORLD_ALIASES: Dictionary = {
-	"medieval_clearing": "wave_mode",
-	"open_world": "free_world",
-}
-
 enum Phase {
 	IDLE,
 	WAIT_LOADING_FRAME,
@@ -116,29 +111,19 @@ func get_last_error() -> String:
 	return _last_error
 
 
-func resolve_world_id(world_id: String) -> String:
-	if WORLDS.has(world_id):
-		return world_id
-	if WORLD_ALIASES.has(world_id):
-		return str(WORLD_ALIASES[world_id])
-	return world_id
-
-
 func get_world_info(world_id: String) -> Dictionary:
-	var resolved: String = resolve_world_id(world_id)
-	if WORLDS.has(resolved):
-		return WORLDS[resolved].duplicate()
+	if WORLDS.has(world_id):
+		return WORLDS[world_id].duplicate()
 	return {}
 
 
 func load_world(world_id: String) -> bool:
-	var resolved: String = resolve_world_id(world_id)
-	if not WORLDS.has(resolved):
+	if not WORLDS.has(world_id):
 		_fail_load(world_id, "Modo o mundo desconocido: %s" % world_id)
 		return false
-	var info: Dictionary = WORLDS[resolved]
+	var info: Dictionary = WORLDS[world_id]
 	if not bool(info.get("enabled", false)):
-		_fail_load(str(info.get("scene_path", resolved)), "Este modo aún no está disponible.")
+		_fail_load(str(info.get("scene_path", world_id)), "Este modo aún no está disponible.")
 		return false
 	var scene_path: String = str(info.get("scene_path", ""))
 	return load_scene(scene_path, info)
