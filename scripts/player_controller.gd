@@ -116,7 +116,7 @@ const WEAPON_MESHES := {
 	"battle_axe": ["Raid_Weapon_BattleAxe"],
 	"greatsword": ["BG_Weapon_Greatsword"],
 	"warhammer": ["Pal_Weapon_Warhammer"],
-	"bow": ["Weapon_Bow", "Weapon_Quiver"],
+	"bow": ["Weapon_Quiver"],
 	"mage_staff": ["Weapon_Mage_Staff"],
 }
 const WEAPON_NAMES := {
@@ -281,6 +281,9 @@ var _magic_charge: float = 0.0
 var _aim_blend: float = 0.0
 var _nocked_arrow_attach: BoneAttachment3D = null
 var _nocked_arrow_node: Node3D = null
+var _bow_hand_attach: BoneAttachment3D = null
+var _right_hand_bow_node: Node3D = null
+var _right_hand_bow_meshes: Array[MeshInstance3D] = []
 var _magic_hand_attach: BoneAttachment3D = null
 var _hand_magic_orb: Node3D = null
 var _hand_magic_rings: Array[MeshInstance3D] = []
@@ -428,6 +431,7 @@ func _physics_process(delta: float) -> void:
 
 	if is_class_selector_open:
 		_cancel_class_actions()
+		_update_rider_pose_modifier()
 		_update_aim_camera(delta)
 		if not is_on_floor():
 			velocity.y -= gravity * delta
@@ -506,6 +510,7 @@ func _physics_process(delta: float) -> void:
 
 	if is_meditating:
 		_process_meditation(delta)
+		_update_rider_pose_modifier()
 		_update_aim_camera(delta)
 		velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
 		velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
@@ -751,7 +756,9 @@ func _refresh_equipment_visibility() -> void:
 	_collect_meshes(character_model, all_meshes)
 	for mesh in all_meshes:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if _fp_body_hidden else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if mesh.name.begins_with("Base_Body"):
+		if mesh in _right_hand_bow_meshes:
+			mesh.visible = true
+		elif mesh.name.begins_with("Base_Body"):
 			mesh.visible = true
 		elif mesh.name.begins_with("Base_Leather_Briefs"):
 			mesh.visible = not hide_briefs
@@ -761,6 +768,8 @@ func _refresh_equipment_visibility() -> void:
 				or _mesh_matches_any(mesh.name, weapon_list)
 				or _mesh_matches_any(mesh.name, shield_list)
 			)
+	if _right_hand_bow_node != null and is_instance_valid(_right_hand_bow_node):
+		_right_hand_bow_node.visible = (current_weapon_id == "bow")
 
 
 func _collect_meshes(root: Node, out: Array[MeshInstance3D]) -> void:
@@ -1345,8 +1354,24 @@ func _setup_aim_visuals() -> void:
 	if skel != null:
 		_nocked_arrow_attach = BoneAttachment3D.new()
 		_nocked_arrow_attach.name = "BowArrowAttachment"
-		_nocked_arrow_attach.bone_name = "Hand.L"
+		_nocked_arrow_attach.bone_name = "Hand.R"
 		skel.add_child(_nocked_arrow_attach)
+
+		_bow_hand_attach = BoneAttachment3D.new()
+		_bow_hand_attach.name = "BowHandAttachment"
+		_bow_hand_attach.bone_name = "Hand.R"
+		skel.add_child(_bow_hand_attach)
+
+		if WEAPON_BOW_SCENE != null:
+			_right_hand_bow_node = WEAPON_BOW_SCENE.instantiate() as Node3D
+			if _right_hand_bow_node != null:
+				_right_hand_bow_node.name = "RightHandBow"
+				_right_hand_bow_node.position = Vector3(0.0, 0.08, 0.0)
+				_right_hand_bow_node.rotation = Vector3(deg_to_rad(63.0), deg_to_rad(22.8), deg_to_rad(149.2))
+				_bow_hand_attach.add_child(_right_hand_bow_node)
+				_right_hand_bow_meshes.clear()
+				_collect_meshes(_right_hand_bow_node, _right_hand_bow_meshes)
+				_right_hand_bow_node.visible = (current_weapon_id == "bow")
 
 		_nocked_arrow_node = _create_arrow_visual(false)
 		_nocked_arrow_node.name = "NockedArrow"
@@ -1832,7 +1857,7 @@ func _update_aim_camera(delta: float) -> void:
 
 	# Elevated third-person mounted camera & tight over-the-shoulder aim offset (clears rider head & 2.02m ears with minimal parallax).
 	var mount_rig_y := lerpf(2.40, 2.62, mat)
-	var mount_arm_pos := Vector3.ZERO.lerp(Vector3(0.32, 0.26, 0.0), mat)
+	var mount_arm_pos := Vector3.ZERO.lerp(Vector3(0.18, 0.24, 0.0), mat)
 	var mount_spring_len := lerpf(5.6, 3.2, mat)
 	var mount_fov := lerpf(62.0, 52.0, mat)
 
@@ -2043,15 +2068,23 @@ func _safe_look_at(node: Node3D, origin: Vector3, dir: Vector3) -> void:
 	node.look_at(origin + safe_dir, up_vec)
 
 
+func _get_bow_grip_world_pos() -> Vector3:
+	if _right_hand_bow_node != null and is_instance_valid(_right_hand_bow_node) and _right_hand_bow_node.visible:
+		return _right_hand_bow_node.global_position
+	if _nocked_arrow_attach != null:
+		return _nocked_arrow_attach.global_position
+	return global_position + Vector3(0.0, 1.32 + (model_pivot.position.y if is_mounted and model_pivot != null else 0.0), 0.0)
+
+
 func _sync_nocked_arrow_transform() -> void:
 	if _nocked_arrow_node == null or not _nocked_arrow_node.visible:
 		return
-	var bow_pos := _nocked_arrow_attach.global_position if _nocked_arrow_attach != null else (global_position + Vector3(0.0, 1.32 + (model_pivot.position.y if is_mounted and model_pivot != null else 0.0), 0.0))
+	var bow_pos := _get_bow_grip_world_pos()
 	var target_pt := _get_aim_target_point(80.0)
 	var aim_dir := (target_pt - bow_pos).normalized()
 	if aim_dir.length_squared() < 0.0001:
 		aim_dir = -model_pivot.global_transform.basis.z.normalized()
-	var pos := bow_pos + aim_dir * lerpf(0.24, -0.14, _bow_charge) + Vector3(0.0, 0.04, 0.0)
+	var pos := bow_pos + aim_dir * lerpf(0.18, -0.06, _bow_charge) + Vector3(0.0, 0.03, 0.0)
 	_nocked_arrow_node.global_position = pos
 	_safe_look_at(_nocked_arrow_node, pos, aim_dir)
 
@@ -2219,7 +2252,7 @@ func _fire_bow_arrow(charge: float = 1.0, launch_pos_override: Vector3 = Vector3
 	var host := get_parent()
 	if host == null:
 		return
-	var fallback_pos := _nocked_arrow_attach.global_position if _nocked_arrow_attach != null else (global_position + Vector3(0.0, 1.28 + (model_pivot.position.y if is_mounted and model_pivot != null else 0.0), 0.0))
+	var fallback_pos := _get_bow_grip_world_pos()
 	var spawn_pos := launch_pos_override if launch_pos_override.is_finite() else fallback_pos
 	var target_pt := _get_aim_target_point(80.0)
 	var dir := (target_pt - spawn_pos).normalized()
@@ -3062,6 +3095,16 @@ func _update_rider_pose_modifier() -> void:
 		return
 	_rider_pose_modifier.is_mounted = is_mounted
 	_rider_pose_modifier.upper_body_free = is_blocking or _is_attacking or is_aiming()
+	_rider_pose_modifier.has_bow = (current_weapon_id == "bow")
+	_rider_pose_modifier.mirror_bow_pose = (
+		(current_weapon_id == "bow")
+		and (
+			is_drawing_bow
+			or is_hunter_aiming
+			or (_current_anim in ["BowDraw", "BowRelease", "BowAttack", "BowBash"])
+		)
+	)
+	_rider_pose_modifier.aim_pitch = spring_arm.rotation.x if (spring_arm != null and _is_mounted_aim_view()) else 0.0
 	_rider_pose_modifier.has_shield = (
 		current_class == "warrior"
 		and current_shield_id != "none"
