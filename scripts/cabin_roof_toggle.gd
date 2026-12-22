@@ -24,6 +24,7 @@ var _cutout_strength: float = 0.0
 
 
 func _ready() -> void:
+	add_to_group("building_interiors")
 	_roof_node = _find_roof_node($Model)
 	if _roof_node != null:
 		_roof_node.visible = true

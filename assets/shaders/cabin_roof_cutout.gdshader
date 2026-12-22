@@ -39,10 +39,42 @@ uniform float ao_light_affect = 0.0;
 uniform vec3 uv1_scale = vec3(1.0, 1.0, 1.0);
 uniform vec3 uv1_offset = vec3(0.0, 0.0, 0.0);
 
+uniform vec2 wind_direction = vec2(0.82, 0.57);
+uniform float wind_strength = 0.40;
+uniform float wind_speed = 1.35;
+uniform float wind_sway_amount = 0.0;
+uniform float wind_leaf_flutter = 0.0;
+uniform float wind_height_scale = 4.6;
+
 varying vec3 v_world_pos;
 
 void vertex() {
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
+	if (wind_sway_amount > 0.001) {
+		float h = clamp(VERTEX.y / max(wind_height_scale, 0.25), 0.0, 1.35);
+		float bend = h * h;
+		vec3 root_world = MODEL_MATRIX[3].xyz;
+		vec2 wdir = normalize(wind_direction + vec2(0.0001, 0.0));
+		vec2 perp_dir = vec2(-wdir.y, wdir.x);
+		float phase = dot(root_world.xz, wdir) * 0.24;
+		float primary = sin(TIME * wind_speed * 0.85 - phase) * 0.65
+			+ sin(TIME * wind_speed * 1.48 - phase * 1.7 + root_world.z * 0.19) * 0.35;
+		float gust_bias = 0.28 + 0.72 * primary;
+		float cross_sway = sin(TIME * wind_speed * 0.62 + root_world.x * 0.43 + phase) * 0.24;
+		vec2 world_disp = (wdir * gust_bias + perp_dir * cross_sway) * wind_strength * wind_sway_amount * bend;
+
+		if (wind_leaf_flutter > 0.001) {
+			vec3 vert_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+			float canopy_mask = smoothstep(0.22, 0.62, h);
+			float flutter_a = sin(TIME * (wind_speed * 3.8 + 1.2) + vert_world.x * 2.9 + vert_world.y * 2.1);
+			float flutter_b = cos(TIME * (wind_speed * 4.7 + 0.7) + vert_world.z * 3.2 - vert_world.y * 1.7);
+			world_disp += (wdir * flutter_a + perp_dir * flutter_b) * wind_leaf_flutter * (0.45 + wind_strength * 0.85) * canopy_mask;
+		}
+
+		vec3 world_offset = vec3(world_disp.x, -length(world_disp) * 0.16, world_disp.y);
+		vec3 local_disp = inverse(mat3(MODEL_MATRIX)) * world_offset;
+		VERTEX += local_disp;
+	}
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 

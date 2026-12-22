@@ -1190,6 +1190,68 @@ def make_ambient_lagoon_waves():
     return _wrap_crossfade(sig, fade_s=1.2)
 
 
+def make_ambient_rain():
+    dur = 6.0
+    n = int(dur * SR)
+    rng = np.random.default_rng(7701)
+
+    # Layer 1: steady soft rainfall hiss (bandpass noise 1400..6200 Hz)
+    hiss_l = _bandpass_fft(rng.standard_normal(n).astype(np.float32), 1400.0, 6200.0)
+    hiss_r = _bandpass_fft(rng.standard_normal(n).astype(np.float32), 1450.0, 6100.0)
+
+    # Layer 2: gentle woodland leaf patter (450..1600 Hz) with slow organic swell
+    t = np.linspace(0.0, dur, n, endpoint=False, dtype=np.float32)
+    swell = 0.85 + 0.15 * np.sin(2.0 * np.pi * t / dur * 2.0)
+    patter_l = _bandpass_fft(rng.standard_normal(n).astype(np.float32), 450.0, 1600.0) * swell
+    patter_r = _bandpass_fft(rng.standard_normal(n).astype(np.float32), 480.0, 1650.0) * (0.85 + 0.15 * np.sin(2.0 * np.pi * t / dur * 2.0 + 0.9))
+
+    left = hiss_l * 0.56 + patter_l * 0.44
+    right = hiss_r * 0.56 + patter_r * 0.44
+
+    # Layer 3: subtle scattered individual droplet pings on leaves/water
+    for _ in range(95):
+        pos = int(rng.integers(0, n - int(0.06 * SR)))
+        drop_len = int(rng.uniform(0.012, 0.036) * SR)
+        dt = np.linspace(0.0, drop_len / SR, drop_len, endpoint=False, dtype=np.float32)
+        f0 = float(rng.uniform(900.0, 3200.0))
+        ping = np.sin(2.0 * np.pi * f0 * dt) * np.exp(-dt * float(rng.uniform(110.0, 210.0)))
+        amp = float(rng.uniform(0.04, 0.11))
+        pan = float(rng.uniform(0.15, 0.85))
+        left[pos:pos + drop_len] += ping * amp * (1.0 - pan)
+        right[pos:pos + drop_len] += ping * amp * pan
+
+    stereo = np.stack([left, right], axis=1)
+    return _wrap_crossfade(stereo, 0.65)
+
+
+def make_ambient_thunder():
+    dur = 4.2
+    n = int(dur * SR)
+    t = np.linspace(0.0, dur, n, endpoint=False, dtype=np.float32)
+    rng = np.random.default_rng(7702)
+
+    # Initial sharp low-mid crackle + multi-peak distant rolling rumble
+    crackle_env = np.exp(-((t - 0.12) / 0.09) ** 2) * 0.85
+    rumble_env = (
+        np.exp(-((t - 0.35) / 0.48) ** 2) * 0.95
+        + np.exp(-((t - 1.15) / 0.62) ** 2) * 0.68
+        + np.exp(-((t - 2.15) / 0.80) ** 2) * 0.42
+        + np.exp(-((t - 3.05) / 0.72) ** 2) * 0.22
+    )
+    fade_tail = np.clip((dur - t) / 0.75, 0.0, 1.0)
+    rumble_env *= fade_tail
+
+    crackle_l = _bandpass_fft(rng.standard_normal(n).astype(np.float32), 260.0, 1650.0) * crackle_env
+    crackle_r = _bandpass_fft(rng.standard_normal(n).astype(np.float32), 240.0, 1750.0) * crackle_env
+    sub_l = _bandpass_fft(rng.standard_normal(n).astype(np.float32), 32.0, 175.0) * rumble_env
+    sub_r = _bandpass_fft(rng.standard_normal(n).astype(np.float32), 34.0, 185.0) * rumble_env
+
+    left = sub_l * 1.15 + crackle_l * 0.42
+    right = sub_r * 1.15 + crackle_r * 0.42
+    stereo = np.stack([left, right], axis=1)
+    return _fade_edges(stereo, fade_in_s=0.012, fade_out_s=0.25)
+
+
 def main():
     outputs = [
         ("door_open.wav", make_door_open()),
@@ -1246,6 +1308,8 @@ def main():
         ("arrow_hit_stone.wav", make_arrow_hit_stone(), 0.90),
         ("magic_charge.wav", make_magic_charge(), 0.65),
         ("magic_cast.wav", make_magic_cast(), 0.88),
+        ("ambient_rain.wav", make_ambient_rain(), 0.70),
+        ("ambient_thunder.wav", make_ambient_thunder(), 0.88),
     ]
     for entry in outputs:
         fname, samples = entry[0], entry[1]

@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/interactable_door.gd" id="4_door_script"]
 [ext_resource type="AudioStream" path="res://assets/audio/ambient_fireplace.wav" id="5_hearth_wav"]
 [ext_resource type="Script" path="res://scripts/ambient_audio_3d.gd" id="6_ambient_3d"]
+[ext_resource type="Script" path="res://scripts/prop_mesh_collider.gd" id="7_collider"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_floor_int"]
 size = Vector3(6.525, 0.29, 5.22)
@@ -22,31 +23,6 @@ size = Vector3(1, 0.2, 2.2)
 [sub_resource type="BoxShape3D" id="BoxShape3D_threshold"]
 size = Vector3(1.42, 0.1, 0.5)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_wall_side"]
-size = Vector3(0.5, 3.625, 5.51)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_wall_back"]
-size = Vector3(6.67, 3.625, 0.5)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_wall_front_l"]
-size = Vector3(3.55, 3.625, 0.5)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_wall_front_r"]
-size = Vector3(1.5, 3.625, 0.5)
-
-[sub_resource type="CylinderShape3D" id="CylinderShape3D_post"]
-height = 2.67
-radius = 0.2
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_rail"]
-size = Vector3(2.61, 1.51, 0.24)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_hearth"]
-size = Vector3(1.97, 3.48, 1.38)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_chimney"]
-size = Vector3(1.88, 7.25, 1.38)
-
 [sub_resource type="BoxShape3D" id="BoxShape3D_trigger"]
 size = Vector3(5.65, 3.5, 4.5)
 
@@ -55,6 +31,12 @@ size = Vector3(2.9, 2.6, 4.1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_door_body"]
 size = Vector3(1.36, 2.74, 0.14)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_mount_cabin"]
+size = Vector3(7.6, 6, 6.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_mount_porch"]
+size = Vector3(9.6, 6, 4.15)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_border"]
 shading_mode = 0
@@ -101,45 +83,11 @@ shape = SubResource("BoxShape3D_porch_ramp_side")
 transform = Transform3D(1, 0, 0, 0, 0.984808, -0.173648, 0, 0.173648, 0.984808, 1.03, 0.215, 2.66)
 shape = SubResource("BoxShape3D_threshold")
 
-[node name="WallLeft" type="CollisionShape3D" parent="CabinCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.074, 2.1, 0)
-shape = SubResource("BoxShape3D_wall_side")
-
-[node name="WallRight" type="CollisionShape3D" parent="CabinCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.074, 2.1, 0)
-shape = SubResource("BoxShape3D_wall_side")
-
-[node name="WallBack" type="CollisionShape3D" parent="CabinCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, -2.494)
-shape = SubResource("BoxShape3D_wall_back")
-
-[node name="WallFrontLeft" type="CollisionShape3D" parent="CabinCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.54, 2.1, 2.494)
-shape = SubResource("BoxShape3D_wall_front_l")
-
-[node name="WallFrontRight" type="CollisionShape3D" parent="CabinCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.56, 2.1, 2.494)
-shape = SubResource("BoxShape3D_wall_front_r")
-
-[node name="PostFrontLeft" type="CollisionShape3D" parent="CabinCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.97, 1.335, 4.55)
-shape = SubResource("CylinderShape3D_post")
-
-[node name="PostFrontRight" type="CollisionShape3D" parent="CabinCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.97, 1.335, 4.55)
-shape = SubResource("CylinderShape3D_post")
-
-[node name="HitchingRail" type="CollisionShape3D" parent="CabinCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.595, 0.755, 5.046)
-shape = SubResource("BoxShape3D_rail")
-
-[node name="Hearth" type="CollisionShape3D" parent="CabinCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.667, 1.74, -1.885)
-shape = SubResource("BoxShape3D_hearth")
-
-[node name="Chimney" type="CollisionShape3D" parent="CabinCollision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.667, 3.625, -3.19)
-shape = SubResource("BoxShape3D_chimney")
+[node name="PropMeshCollider" type="Node" parent="CabinCollision"]
+script = ExtResource("7_collider")
+model_path = NodePath("../../Model")
+include_mesh_names = PackedStringArray("Env_Medieval_Cabin_001", "Env_Cabin_Roof_001")
+keep_shape_names = PackedStringArray("FloorInterior", "FloorPorch", "PorchStepRamp", "PorchRampLeft", "PorchRampRight", "DoorThresholdRamp")
 
 [node name="HearthLight" type="OmniLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.67, 1.05, -1.45)
@@ -219,3 +167,23 @@ mesh = SubResource("BoxMesh_border_v")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.68, 1.5, 0)
 unit_size = 8.0
 max_distance = 24.0
+
+[node name="RainOcclusorInterior" type="GPUParticlesCollisionBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.975, -0.165)
+size = Vector3(6.96, 5.95, 5.57)
+
+[node name="RainOcclusorPorchRoof" type="GPUParticlesCollisionBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.15, 3.65)
+size = Vector3(6.8, 1.4, 2.6)
+
+[node name="MountExclusionZone" type="StaticBody3D" parent="."]
+collision_layer = 128
+collision_mask = 0
+
+[node name="CabinBodyNoMount" type="CollisionShape3D" parent="MountExclusionZone"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
+shape = SubResource("BoxShape3D_mount_cabin")
+
+[node name="EntrancePorchNoMount" type="CollisionShape3D" parent="MountExclusionZone"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 4.475)
+shape = SubResource("BoxShape3D_mount_porch")

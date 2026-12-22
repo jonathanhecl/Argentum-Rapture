@@ -18,9 +18,14 @@ var _cutout_strength: float = 0.0
 
 
 func _ready() -> void:
+	add_to_group("wind_responsive")
 	var model := get_node_or_null("Model")
 	if model != null:
 		_setup_cutout_materials(model)
+
+
+func get_wind_materials() -> Array[ShaderMaterial]:
+	return _cutout_materials
 
 
 func _setup_cutout_materials(root: Node) -> void:
@@ -108,6 +113,11 @@ func _convert_standard_material(sm: StandardMaterial3D) -> ShaderMaterial:
 
 	mat.set_shader_parameter("uv1_scale", sm.uv1_scale)
 	mat.set_shader_parameter("uv1_offset", sm.uv1_offset)
+
+	var is_foliage := sm.resource_name.to_lower().contains("foliage")
+	mat.set_shader_parameter("wind_sway_amount", 0.24)
+	mat.set_shader_parameter("wind_height_scale", 4.6)
+	mat.set_shader_parameter("wind_leaf_flutter", 0.055 if is_foliage else 0.0)
 
 	return mat
 

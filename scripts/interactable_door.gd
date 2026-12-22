@@ -88,7 +88,9 @@ func get_interaction_position() -> Vector3:
 	return global_position
 
 
-func interact(_actor: Node3D) -> void:
+func interact(actor: Node3D) -> void:
+	if actor != null and actor.get("is_mounted") == true:
+		return
 	is_open = not is_open
 	if _door_audio != null:
 		_door_audio.stream = SFX_DOOR_OPEN if is_open else SFX_DOOR_CLOSE

@@ -2,10 +2,7 @@
 
 [ext_resource type="PackedScene" path="res://assets/models/environment/flame_fountain.glb" id="1_model"]
 [ext_resource type="Script" path="res://scripts/flame_fountain.gd" id="2_script"]
-
-[sub_resource type="CylinderShape3D" id="CylinderShape3D_fountain"]
-height = 1.9
-radius = 1.66
+[ext_resource type="Script" path="res://scripts/prop_mesh_collider.gd" id="3_collider"]
 
 [sub_resource type="Curve" id="Curve_ember_scale"]
 _data = [Vector2(0, 0.75), 0.0, 1.2, 0, 0, Vector2(0.35, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), -1.8, 0.0, 0, 0]
@@ -47,9 +44,9 @@ script = ExtResource("2_script")
 
 [node name="Model" parent="." instance=ExtResource("1_model")]
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
-shape = SubResource("CylinderShape3D_fountain")
+[node name="PropMeshCollider" type="Node" parent="."]
+script = ExtResource("3_collider")
+include_mesh_names = PackedStringArray("Fountain_Basin", "Fountain_Mound")
 
 [node name="FlameLight" type="OmniLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.42, 0)

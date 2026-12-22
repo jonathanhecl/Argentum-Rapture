@@ -4,14 +4,20 @@ extends Node3D
 ## enemy magic bolts travel straight and dissolve gracefully after max_distance.
 
 const AIR_TEAR_SHADER := preload("res://assets/shaders/arrow_air_tear.gdshader")
+const HIT_RIG_SCRIPT := preload("res://scripts/hit_rig.gd")
+const PROJECTILE_TRAIL_SCRIPT := preload("res://scripts/projectile_trail.gd")
 const SFX_ARROW_FLY := preload("res://assets/audio/arrow_fly_loop.wav")
 const SFX_HIT_IMPACT := preload("res://assets/audio/hit_impact.wav")
+
+const MAGIC_SWEEP_RADIUS: float = 0.15
 
 var kind: String = "arrow"
 var velocity: Vector3 = Vector3.ZERO
 var gravity_accel: float = 15.5
 var damage: int = 12
 var shooter_rid: RID = RID()
+var shooter_node: Node3D = null
+var exclude_rids: Array[RID] = []
 var max_distance: float = 48.0
 var distance_traveled: float = 0.0
 
@@ -22,17 +28,30 @@ var _age: float = 0.0
 var _spin_rings: Array[MeshInstance3D] = []
 var _air_mat: ShaderMaterial = null
 var _fly_audio: AudioStreamPlayer3D = null
+var _trail: Node3D = null
+var _world_bounds_rid: RID = RID()
+var _world_bounds_checked: bool = false
 
 
 func _ready() -> void:
 	add_to_group("enemy_projectiles")
 
 
-func setup(p_kind: String, origin: Vector3, launch_vel: Vector3, p_damage: int, p_shooter_rid: RID = RID()) -> void:
+func setup(
+	p_kind: String,
+	origin: Vector3,
+	launch_vel: Vector3,
+	p_damage: int,
+	p_shooter_rid: RID = RID(),
+	p_exclude_rids: Array[RID] = [],
+	p_shooter_node: Node3D = null
+) -> void:
 	kind = p_kind
 	velocity = launch_vel
 	damage = p_damage
 	shooter_rid = p_shooter_rid
+	shooter_node = p_shooter_node
+	exclude_rids = p_exclude_rids.duplicate()
 	global_position = origin
 	if kind == "magic":
 		gravity_accel = 0.0
@@ -134,6 +153,19 @@ func _build_arrow_visuals() -> void:
 	add_child(_fly_audio)
 	_fly_audio.play()
 
+	var trail := PROJECTILE_TRAIL_SCRIPT.new()
+	trail.name = "ProjectileTrail"
+	trail.setup(
+		0.24,
+		0.085,
+		Color(1.0, 0.56, 0.28, 0.72),
+		Color(0.85, 0.16, 0.12, 0.0),
+		0.008,
+		0.08
+	)
+	add_child(trail)
+	_trail = trail
+
 
 func _build_magic_visuals() -> void:
 	var orb := MeshInstance3D.new()
@@ -194,6 +226,19 @@ func _build_magic_visuals() -> void:
 	glow.omni_range = 4.2
 	add_child(glow)
 
+	var trail := PROJECTILE_TRAIL_SCRIPT.new()
+	trail.name = "ProjectileTrail"
+	trail.setup(
+		0.34,
+		0.24,
+		Color(0.95, 0.55, 1.0, 0.85),
+		Color(0.55, 0.14, 0.96, 0.0),
+		0.02,
+		0.07
+	)
+	add_child(trail)
+	_trail = trail
+
 
 func _physics_process(delta: float) -> void:
 	if not _alive:
@@ -227,28 +272,97 @@ func _physics_process(delta: float) -> void:
 	var step_dist: float = prev_pos.distance_to(next_pos)
 	distance_traveled += step_dist
 
-	# Check player hit along the swept segment first so player evasion / shield blocking works cleanly
-	var hit_player_node: Node3D = _check_player_hit(prev_pos, next_pos)
-	if hit_player_node != null:
-		var impact_dir: Vector3 = (next_pos - prev_pos).normalized()
-		if impact_dir.length_squared() < 0.001:
-			impact_dir = -global_transform.basis.z
-		if hit_player_node.has_method("take_damage"):
-			hit_player_node.take_damage(damage, impact_dir)
-		_spawn_impact_sound(global_position)
-		_alive = false
-		queue_free()
-		return
+	# Swept query against exact prop geometry (layer 1) and exact HitRig shapes (layer 32)
+	var impact_dir: Vector3 = (next_pos - prev_pos).normalized()
+	if impact_dir.length_squared() < 0.001:
+		impact_dir = -global_transform.basis.z
 
-	# Check world geometry obstacles (excluding shooter & WorldBounds invisible boundary walls)
 	var space_state := get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos)
-	query.collision_mask = 1
-	query.exclude = _get_exclude_rids()
-	var hit: Dictionary = space_state.intersect_ray(query)
-	if not hit.is_empty():
-		global_position = hit["position"]
-		_spawn_impact_sound(global_position)
+	var exclude: Array[RID] = _get_exclude_rids()
+	for _iter in range(6):
+		var hit: Dictionary = {}
+		if kind == "magic":
+			hit = HIT_RIG_SCRIPT.sweep_sphere(
+				space_state,
+				prev_pos,
+				next_pos,
+				MAGIC_SWEEP_RADIUS,
+				exclude,
+				HIT_RIG_SCRIPT.LAYER_PROJECTILE_MASK,
+				false
+			)
+		else:
+			hit = HIT_RIG_SCRIPT.resolve_hit(
+				space_state,
+				prev_pos,
+				next_pos,
+				exclude,
+				HIT_RIG_SCRIPT.LAYER_PROJECTILE_MASK,
+				false
+			)
+		if hit.is_empty():
+			break
+
+		var hit_pos: Vector3 = hit.get("hit_pos", hit.get("position", next_pos))
+		var hit_normal: Vector3 = hit.get("normal", -impact_dir)
+
+		if bool(hit.get("is_hitbox", false)):
+			var owner_ent := hit.get("owner_entity", null) as Node3D
+			var hit_rid: RID = hit.get("rid", RID())
+			if owner_ent == null or not is_instance_valid(owner_ent) or owner_ent == shooter_node or owner_ent.get("is_dead") == true or not owner_ent.is_in_group("player"):
+				if hit_rid.is_valid() and not exclude.has(hit_rid):
+					exclude.append(hit_rid)
+					continue
+				break
+
+			var mult: float = float(hit.get("damage_multiplier", 1.0))
+			var is_hs: bool = bool(hit.get("is_headshot", false))
+			var final_dmg: int = maxi(1, roundi(float(damage) * mult))
+			if owner_ent.has_method("take_damage"):
+				var hit_info := {
+					"hit_pos": hit_pos,
+					"hit_dir": impact_dir,
+					"hit_normal": hit_normal,
+					"bone_name": String(hit.get("bone_name", "Chest")),
+					"hit_zone": String(hit.get("hit_zone", HIT_RIG_SCRIPT.ZONE_TORSO)),
+					"is_headshot": is_hs,
+					"damage_multiplier": mult,
+					"attack_type": "magic" if kind == "magic" else "arrow",
+					"impulse_strength": 218.0 if kind == "magic" else 112.0,
+					"swing_dir": impact_dir,
+					"victim_is_player": true,
+					"source_is_player": false,
+				}
+				owner_ent.take_damage(final_dmg, impact_dir, hit_info)
+			global_position = hit_pos
+			_detach_trail()
+			_spawn_impact_sound(hit_pos)
+			_alive = false
+			queue_free()
+			return
+
+		var collider: Object = hit.get("collider", null)
+		if collider != null and collider.has_method("get_rider"):
+			var rider: Node3D = collider.get_rider()
+			if rider != null and is_instance_valid(rider) and rider != shooter_node and rider.is_in_group("player") and rider.get("is_dead") != true and rider.has_method("take_damage"):
+				var mount_hit_info := {
+					"hit_pos": hit_pos,
+					"hit_dir": impact_dir,
+					"hit_normal": hit_normal,
+					"bone_name": "Pelvis",
+					"hit_zone": HIT_RIG_SCRIPT.ZONE_TORSO,
+					"is_headshot": false,
+					"damage_multiplier": 1.0,
+					"attack_type": "magic" if kind == "magic" else "arrow",
+					"impulse_strength": 195.0 if kind == "magic" else 100.0,
+					"swing_dir": impact_dir,
+					"victim_is_player": true,
+					"source_is_player": false,
+				}
+				rider.take_damage(maxi(1, damage), impact_dir, mount_hit_info)
+		global_position = hit_pos
+		_detach_trail()
+		_spawn_impact_sound(hit_pos)
 		_alive = false
 		queue_free()
 		return
@@ -260,34 +374,44 @@ func _physics_process(delta: float) -> void:
 		_begin_dissolve()
 
 
-func _check_player_hit(seg_a: Vector3, seg_b: Vector3) -> Node3D:
-	var players := get_tree().get_nodes_in_group("player")
-	for p in players:
-		if not (p is Node3D) or not is_instance_valid(p):
-			continue
-		var player_node := p as Node3D
-		if player_node.get("is_dead") == true:
-			continue
-		var p_low: Vector3 = player_node.global_position + Vector3(0.0, 0.35, 0.0)
-		var p_high: Vector3 = player_node.global_position + Vector3(0.0, 1.68, 0.0)
-		var closest := Geometry3D.get_closest_points_between_segments(seg_a, seg_b, p_low, p_high)
-		var dist: float = closest[0].distance_to(closest[1])
-		var hit_radius: float = 0.44 if kind == "magic" else 0.36
-		if dist <= hit_radius:
-			global_position = closest[0]
-			return player_node
-	return null
-
-
 func _get_exclude_rids() -> Array[RID]:
 	var rids: Array[RID] = []
 	if shooter_rid.is_valid():
 		rids.append(shooter_rid)
-	var root := get_tree().current_scene
-	if root != null:
-		var wb := root.find_child("WorldBounds", true, false)
-		if wb is CollisionObject3D:
-			rids.append((wb as CollisionObject3D).get_rid())
+	for r in exclude_rids:
+		if r.is_valid() and not rids.has(r):
+			rids.append(r)
+	if shooter_node != null and is_instance_valid(shooter_node):
+		if shooter_node.has_method("get_exclude_rids"):
+			for r in shooter_node.get_exclude_rids():
+				if r is RID and (r as RID).is_valid() and not rids.has(r):
+					rids.append(r)
+		elif shooter_node is CollisionObject3D:
+			var srid: RID = (shooter_node as CollisionObject3D).get_rid()
+			if srid.is_valid() and not rids.has(srid):
+				rids.append(srid)
+	var tree := get_tree()
+	if tree != null:
+		for enemy in tree.get_nodes_in_group("enemies"):
+			if not is_instance_valid(enemy):
+				continue
+			if enemy.has_method("get_exclude_rids"):
+				for r in enemy.get_exclude_rids():
+					if r is RID and (r as RID).is_valid() and not rids.has(r):
+						rids.append(r)
+			elif enemy is CollisionObject3D:
+				var erid: RID = (enemy as CollisionObject3D).get_rid()
+				if erid.is_valid() and not rids.has(erid):
+					rids.append(erid)
+		if not _world_bounds_checked:
+			_world_bounds_checked = true
+			var root := tree.current_scene
+			if root != null:
+				var wb := root.find_child("WorldBounds", true, false)
+				if wb is CollisionObject3D:
+					_world_bounds_rid = (wb as CollisionObject3D).get_rid()
+		if _world_bounds_rid.is_valid() and not rids.has(_world_bounds_rid):
+			rids.append(_world_bounds_rid)
 	return rids
 
 
@@ -304,8 +428,16 @@ func _begin_dissolve() -> void:
 		return
 	_dissolving = true
 	_dissolve_timer = 0.22
+	_detach_trail()
 	if _fly_audio != null and is_instance_valid(_fly_audio):
 		_fly_audio.stop()
+
+
+func _detach_trail() -> void:
+	if _trail != null and is_instance_valid(_trail):
+		if _trail.has_method("detach_and_fade"):
+			_trail.detach_and_fade()
+		_trail = null
 
 
 func _spawn_impact_sound(pos: Vector3) -> void:

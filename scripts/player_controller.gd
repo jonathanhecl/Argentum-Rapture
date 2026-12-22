@@ -13,6 +13,7 @@ signal meditation_changed(active: bool)
 signal block_changed(active: bool)
 signal blocked()
 signal damaged()
+signal hit_landed(is_headshot: bool, is_kill: bool, attack_type: String)
 
 const SFX_STEPS := {
 	"grass": [
@@ -70,8 +71,16 @@ const PORTAL_AURA_SHADER: Shader = preload("res://assets/shaders/portal_player_a
 const PORTAL_SPARKLE_SHADER: Shader = preload("res://assets/shaders/portal_sparkle.gdshader")
 const ARROW_AIR_TEAR_SHADER: Shader = preload("res://assets/shaders/arrow_air_tear.gdshader")
 const ARROW_AIR_REFRACT_SHADER: Shader = preload("res://assets/shaders/arrow_air_refract.gdshader")
+const PROJECTILE_TRAIL_SCRIPT: Script = preload("res://scripts/projectile_trail.gd")
 const WEAPON_BOW_SCENE: PackedScene = preload("res://assets/models/weapons/weapon_bow.glb")
 const WEAPON_STAFF_SCENE: PackedScene = preload("res://assets/models/weapons/weapon_mage_staff.glb")
+const HitRig := preload("res://scripts/hit_rig.gd")
+const RagdollDeath := preload("res://scripts/ragdoll_death.gd")
+const DamageNumber := preload("res://scripts/damage_number.gd")
+const ImpactFeedback := preload("res://scripts/impact_feedback.gd")
+const CritAudio := preload("res://scripts/crit_audio.gd")
+const RiderPoseModifier := preload("res://scripts/rider_pose_modifier.gd")
+const LAYER_MOUNT_BLOCKER: int = 128
 const MAX_POWER_LEVEL: int = 5
 const MAX_FOCUS: float = 100.0
 const MEDITATE_HEAL_PER_SEC: float = 10.0
@@ -79,7 +88,7 @@ const MEDITATE_FOCUS_PER_SEC: float = 28.0
 const BOW_FULL_CHARGE_TIME: float = 1.15
 const MAGIC_FULL_CHARGE_TIME: float = 1.20
 const ARROW_GRAVITY: float = 15.5
-const ARROW_HEADSHOT_MULT: float = 1.50
+const ARROW_HEADSHOT_MULT: float = 2.0
 const MAGIC_ORB_MAX_DISTANCE: float = 88.0
 const MAGIC_ORB_DISSOLVE_TAIL: float = 6.0
 
@@ -171,6 +180,11 @@ const CLASS_CONFIG := {
 
 @export var walk_speed: float = 3.8
 @export var sprint_speed: float = 6.8
+@export var mounted_walk_speed: float = 8.5
+@export var mounted_sprint_speed: float = 13.5
+@export var mounted_turn_speed: float = 5.4
+@export var mounted_acceleration: float = 10.5
+@export var mounted_deceleration: float = 12.0
 @export var attack_move_scale: float = 0.45
 @export var block_move_scale: float = 0.35
 @export var block_knockback_scale: float = 0.35
@@ -214,6 +228,13 @@ var is_class_selector_open: bool = false
 var is_hunter_aiming: bool = false
 var is_drawing_bow: bool = false
 var is_charging_magic: bool = false
+var is_mounted: bool = false
+var is_mounting: bool = false
+var mounted_horse: Node3D = null
+var _mount_tween: Tween = null
+var _base_model_pivot_y: float = 0.0
+var _mount_cam_blend: float = 0.0
+var _mounted_aim_blend: float = 0.0
 
 var _base_max_health: int = 100
 var _base_attack_damage: int = 34
@@ -227,6 +248,9 @@ var _portal_aura_mat: ShaderMaterial = null
 var _portal_trail_particles: GPUParticles3D = null
 var _portal_tween: Tween = null
 var _portal_aura_meshes: Array[MeshInstance3D] = []
+var _portal_horse_pivot: Node3D = null
+var _portal_horse_base_scale: Vector3 = Vector3.ONE
+var _portal_horse_aura_meshes: Array[MeshInstance3D] = []
 
 var _anim_player: AnimationPlayer = null
 var _current_anim: String = ""
@@ -278,6 +302,15 @@ var _fp_magic_orb: Node3D = null
 var _fp_magic_rings: Array[MeshInstance3D] = []
 var _fp_mage_recoil_time: float = -1.0
 var _interior_camera: Camera3D = null
+var _skeleton: Skeleton3D = null
+var _rider_pose_modifier: RiderPoseModifier = null
+var _hit_rig: AnimatableBody3D = null
+var _melee_hand_bone_idx: int = -1
+var _melee_attack_anim: String = ""
+var _melee_prev_tip_world: Vector3 = Vector3.ZERO
+var _melee_has_prev_tip: bool = false
+var _melee_swing_dir: Vector3 = Vector3.ZERO
+var _last_hit_info: Dictionary = {}
 
 
 func _ready() -> void:
@@ -291,7 +324,17 @@ func _ready() -> void:
 	_aim_cam = get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
 	if _aim_cam != null:
 		_aim_cam.near = 0.04
+		ImpactFeedback.register_camera(_aim_cam)
 	_setup_aim_visuals()
+	_skeleton = _find_skeleton(character_model)
+	if _skeleton != null:
+		_melee_hand_bone_idx = _skeleton.find_bone("Hand.R")
+		_rider_pose_modifier = RiderPoseModifier.new()
+		_rider_pose_modifier.name = "RiderPoseModifier"
+		_skeleton.add_child(_rider_pose_modifier)
+		_hit_rig = HitRig.attach(self, _skeleton)
+		if _hit_rig != null:
+			_hit_rig.sync_now()
 	health = max_health
 	_ensure_input_actions()
 	_anim_player = _find_animation_player(character_model)
@@ -311,12 +354,19 @@ func _ready() -> void:
 			_arrow_fly_wav_loop.loop_begin = 0
 			_arrow_fly_wav_loop.loop_end = int(_arrow_fly_wav_loop.get_length() * float(_arrow_fly_wav_loop.mix_rate))
 	set_character_class(current_class, false)
+	if _hit_rig != null and is_instance_valid(_hit_rig):
+		_hit_rig.sync_now()
 	health_changed.emit(health, max_health)
 	power_changed.emit(power_level, focus, MAX_FOCUS)
 	_play_anim("Idle", 0.0)
 
 	if DisplayServer.get_name() != "headless" and not is_class_selector_open:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _exit_tree() -> void:
+	if _aim_cam != null:
+		ImpactFeedback.unregister_camera(_aim_cam)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -342,8 +392,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		var motion := event as InputEventMouseMotion
 		camera_rig.rotate_y(-motion.relative.x * mouse_sensitivity)
 		var next_pitch: float = spring_arm.rotation.x - motion.relative.y * mouse_sensitivity
-		var min_p := -68.0 if _is_first_person_view() else min_pitch_deg
-		var max_p := 72.0 if _is_first_person_view() else max_pitch_deg
+		var fp_pitch := _is_first_person_view()
+		var mounted_aim_pitch := _is_mounted_aim_view()
+		var min_p := -68.0 if fp_pitch else (-60.0 if mounted_aim_pitch else min_pitch_deg)
+		var max_p := 72.0 if fp_pitch else (58.0 if mounted_aim_pitch else max_pitch_deg)
 		spring_arm.rotation.x = clampf(
 			next_pitch,
 			deg_to_rad(min_p),
@@ -414,19 +466,23 @@ func _physics_process(delta: float) -> void:
 	if not _nearby_interactables.is_empty():
 		_refresh_active_interactable()
 
-	if Input.is_action_just_pressed("interact") and _active_interactable != null:
-		stop_meditation()
-		var target := _active_interactable
-		target.interact(self)
-		if is_instance_valid(target) and target == _active_interactable:
-			var key_lbl: String = target.get_key_label()
-			var prompt: String = target.get_prompt_text_for(self) if target.has_method("get_prompt_text_for") else target.get_prompt_text()
-			interactable_changed.emit(true, key_lbl, prompt)
+	if Input.is_action_just_pressed("interact"):
+		if is_mounted and not is_mounting:
+			dismount_horse()
+		elif _active_interactable != null:
+			stop_meditation()
+			var target := _active_interactable
+			target.interact(self)
+			if is_instance_valid(target) and target == _active_interactable:
+				var key_lbl: String = target.get_key_label()
+				var prompt: String = target.get_prompt_text_for(self) if target.has_method("get_prompt_text_for") else target.get_prompt_text()
+				interactable_changed.emit(true, key_lbl, prompt)
 
-	if Input.is_action_just_pressed("meditate") and not is_blocking and not is_aiming():
+	if Input.is_action_just_pressed("meditate") and not is_blocking and not is_aiming() and not is_mounted:
 		toggle_meditation()
 
 	if _attack_hit_pending:
+		_sample_melee_swing_motion()
 		_attack_hit_timer -= delta
 		if _attack_hit_timer <= 0.0:
 			_attack_hit_pending = false
@@ -465,7 +521,9 @@ func _physics_process(delta: float) -> void:
 	if move_dir.length_squared() > 1.0:
 		move_dir = move_dir.normalized()
 
-	var target_speed := sprint_speed if (Input.is_action_pressed("sprint") and not is_blocking and not is_aiming()) else walk_speed
+	var active_walk := mounted_walk_speed if is_mounted else walk_speed
+	var active_sprint := mounted_sprint_speed if is_mounted else sprint_speed
+	var target_speed := active_sprint if (Input.is_action_pressed("sprint") and not is_blocking and not is_aiming()) else active_walk
 	if is_blocking:
 		target_speed *= block_move_scale
 	elif is_aiming():
@@ -473,21 +531,53 @@ func _physics_process(delta: float) -> void:
 	elif _is_attacking:
 		target_speed *= attack_move_scale
 	var target_vel := move_dir * target_speed
+	var steer_angle: float = 0.0
 
-	velocity.x = move_toward(velocity.x, target_vel.x, acceleration * delta)
-	velocity.z = move_toward(velocity.z, target_vel.z, acceleration * delta)
+	if is_mounted:
+		var cur_horiz_speed := Vector2(velocity.x, velocity.z).length()
+		var cur_speed_ratio := clampf(cur_horiz_speed / maxf(mounted_sprint_speed, 0.1), 0.0, 1.0)
+		if is_blocking or _is_mounted_aim_view():
+			var look_dir := -cam_forward
+			if look_dir.length_squared() > 0.001:
+				var look_yaw := atan2(-look_dir.x, -look_dir.z)
+				steer_angle = angle_difference(model_pivot.rotation.y, look_yaw)
+				var aim_turn := turn_speed * 2.2
+				model_pivot.rotation.y = lerp_angle(model_pivot.rotation.y, look_yaw, minf(1.0, aim_turn * delta))
+		elif move_dir.length_squared() > 0.001:
+			var target_yaw := atan2(-move_dir.x, -move_dir.z)
+			steer_angle = angle_difference(model_pivot.rotation.y, target_yaw)
+			var horse_turn := lerpf(mounted_turn_speed * 1.12, mounted_turn_speed * 0.80, cur_speed_ratio)
+			model_pivot.rotation.y = lerp_angle(model_pivot.rotation.y, target_yaw, minf(1.0, horse_turn * delta))
+			var horse_fwd := -model_pivot.global_transform.basis.z
+			horse_fwd.y = 0.0
+			horse_fwd = horse_fwd.normalized() if horse_fwd.length_squared() > 0.0001 else Vector3.FORWARD
+			var desired_dir := move_dir.normalized()
+			var align := clampf(horse_fwd.dot(desired_dir), 0.25, 1.0)
+			var travel_dir := horse_fwd.lerp(desired_dir, 0.28).normalized()
+			target_vel = travel_dir * (target_speed * lerpf(0.58, 1.0, align))
 
-	if is_blocking or _is_first_person_view():
-		var look_dir := -cam_forward
-		if look_dir.length_squared() > 0.001:
-			var look_yaw := atan2(-look_dir.x, -look_dir.z)
-			var aim_turn := turn_speed * (2.6 if _is_first_person_view() else 1.8)
-			model_pivot.rotation.y = lerp_angle(model_pivot.rotation.y, look_yaw, minf(1.0, aim_turn * delta))
-	elif move_dir.length_squared() > 0.001:
-		var target_yaw := atan2(-move_dir.x, -move_dir.z)
-		model_pivot.rotation.y = lerp_angle(model_pivot.rotation.y, target_yaw, minf(1.0, turn_speed * delta))
+		var accel_rate := mounted_acceleration if target_vel.length_squared() > (velocity.x * velocity.x + velocity.z * velocity.z) else mounted_deceleration
+		velocity.x = move_toward(velocity.x, target_vel.x, accel_rate * delta)
+		velocity.z = move_toward(velocity.z, target_vel.z, accel_rate * delta)
+	else:
+		velocity.x = move_toward(velocity.x, target_vel.x, acceleration * delta)
+		velocity.z = move_toward(velocity.z, target_vel.z, acceleration * delta)
+
+		if is_blocking or _is_first_person_view():
+			var look_dir := -cam_forward
+			if look_dir.length_squared() > 0.001:
+				var look_yaw := atan2(-look_dir.x, -look_dir.z)
+				var aim_turn := turn_speed * (2.6 if _is_first_person_view() else 1.8)
+				model_pivot.rotation.y = lerp_angle(model_pivot.rotation.y, look_yaw, minf(1.0, aim_turn * delta))
+		elif move_dir.length_squared() > 0.001:
+			var target_yaw := atan2(-move_dir.x, -move_dir.z)
+			model_pivot.rotation.y = lerp_angle(model_pivot.rotation.y, target_yaw, minf(1.0, turn_speed * delta))
 
 	move_and_slide()
+	_sync_mounted_horse_now(false)
+	if is_mounted and mounted_horse != null and is_instance_valid(mounted_horse) and mounted_horse.has_method("set_rider_motion"):
+		mounted_horse.set_rider_motion(steer_angle, velocity, is_on_floor())
+	_update_rider_pose_modifier()
 	_update_aim_camera(delta)
 	_update_first_person_rig(delta)
 	if is_drawing_bow and not _fp_body_hidden:
@@ -501,7 +591,11 @@ func is_aiming() -> bool:
 
 
 func _is_first_person_view() -> bool:
-	return is_aiming() or _aim_release_hold_timer > 0.0
+	return (not is_mounted) and (is_aiming() or _aim_release_hold_timer > 0.0)
+
+
+func _is_mounted_aim_view() -> bool:
+	return is_mounted and (is_aiming() or _aim_release_hold_timer > 0.0)
 
 
 func set_interior_camera(cam: Camera3D) -> void:
@@ -678,13 +772,117 @@ func _collect_meshes(root: Node, out: Array[MeshInstance3D]) -> void:
 		_collect_meshes(c, out)
 
 
+func _get_melee_tip_world() -> Vector3:
+	if _skeleton == null or _melee_hand_bone_idx < 0:
+		return global_position + Vector3(0.0, 1.25, 0.0) - model_pivot.global_transform.basis.z.normalized() * 0.75
+	var hand_world: Transform3D = _skeleton.global_transform * _skeleton.get_bone_global_pose(_melee_hand_bone_idx)
+	# In player_knight.glb, weapon blades extend roughly along Hand.R -Z axis.
+	var blade_dir: Vector3 = (-hand_world.basis.z).normalized()
+	return hand_world.origin + blade_dir * 0.85
+
+
+func _sample_melee_swing_motion() -> void:
+	if _melee_attack_anim != "Attack":
+		return
+	var tip_now := _get_melee_tip_world()
+	if _melee_has_prev_tip:
+		var delta_tip := tip_now - _melee_prev_tip_world
+		if delta_tip.length_squared() > 0.0001:
+			_melee_swing_dir = delta_tip.normalized()
+	_melee_prev_tip_world = tip_now
+	_melee_has_prev_tip = true
+
+
+func _get_melee_impulse_strength(attack_type: String) -> float:
+	if attack_type == "bash":
+		return 165.0
+	match current_weapon_id:
+		"warhammer":
+			return 172.0
+		"greatsword":
+			return 162.0
+		"battle_axe":
+			return 155.0
+		_:
+			return 152.0 if attack_type == "sword_overhead" else 136.0
+
+
+func _resolve_melee_hit_on_enemy(enemy: Node3D, forward: Vector3, right_axis: Vector3, attack_type: String, space: PhysicsDirectSpaceState3D, base_exclude: Array[RID]) -> Dictionary:
+	var enemy_rig := enemy.get_node_or_null("HitRig")
+	if space == null or enemy_rig == null:
+		return {
+			"hit_pos": enemy.global_position + Vector3(0.0, 1.12, 0.0),
+			"hit_normal": -forward,
+			"bone_name": "Chest",
+			"hit_zone": "torso",
+			"is_headshot": false,
+			"damage_multiplier": 1.0,
+		}
+	var to_enemy := enemy.global_position - global_position
+	var flat_to := Vector3(to_enemy.x, 0.0, to_enemy.z)
+	var dist := flat_to.length()
+	var dir_to := flat_to / maxf(dist, 0.001)
+	var rays: Array[Array] = []
+	if attack_type == "sword_overhead" and (dist < 0.7 or forward.dot(dir_to) >= 0.88):
+		var overhead_start := global_position + Vector3(0.0, 1.72, 0.0) + right_axis * 0.08
+		var downward_fwd := (forward * 0.90 + Vector3(0.0, -0.44, 0.0)).normalized()
+		rays.append([overhead_start, overhead_start + downward_fwd * (attack_range + 0.25)])
+		rays.append([overhead_start - right_axis * 0.16, overhead_start - right_axis * 0.16 + downward_fwd * (attack_range + 0.25)])
+		rays.append([overhead_start + right_axis * 0.16, overhead_start + right_axis * 0.16 + downward_fwd * (attack_range + 0.25)])
+	var chest_start := global_position + Vector3(0.0, 1.22 if attack_type != "sword_overhead" else 1.48, 0.0)
+	var chest_target := enemy.global_position + Vector3(0.0, 1.15, 0.0) + dir_to * 0.28
+	rays.append([chest_start, chest_target])
+
+	var best_hit: Dictionary = {}
+	var best_dist_sq := INF
+	for seg in rays:
+		var r_from: Vector3 = seg[0]
+		var r_to: Vector3 = seg[1]
+		var h: Dictionary = HitRig.resolve_hit(space, r_from, r_to, base_exclude, HitRig.LAYER_PROJECTILE_MASK)
+		if h.is_empty():
+			continue
+		if bool(h.get("is_hitbox", false)) and h.get("owner_entity") == enemy:
+			var hp: Vector3 = h["position"]
+			var d2 := r_from.distance_squared_to(hp)
+			if hp.distance_to(global_position) <= attack_range + 0.45 and d2 < best_dist_sq:
+				best_dist_sq = d2
+				best_hit = h
+				if bool(h.get("is_headshot", false)):
+					return best_hit
+	return best_hit
+
+
 func _perform_melee_hit() -> void:
 	var forward := -model_pivot.global_transform.basis.z
 	forward.y = 0.0
 	forward = forward.normalized()
+	var right_axis := model_pivot.global_transform.basis.x
+	right_axis.y = 0.0
+	right_axis = right_axis.normalized() if right_axis.length_squared() > 0.0001 else Vector3.RIGHT
 	var cos_half_arc := cos(deg_to_rad(attack_arc_deg * 0.5))
 
+	var is_bow_bash := (_melee_attack_anim == "BowBash")
+	var attack_type := "bash"
+	var swing_dir := (forward + Vector3(0.0, 0.06, 0.0)).normalized()
+	if not is_bow_bash:
+		if _melee_swing_dir.length_squared() > 0.01 and _melee_swing_dir.y < -0.25:
+			attack_type = "sword_overhead"
+			swing_dir = (_melee_swing_dir + forward * 0.55).normalized()
+		elif _melee_swing_dir.length_squared() > 0.01:
+			attack_type = "sword_slash"
+			swing_dir = (_melee_swing_dir + forward * 0.45).normalized()
+		else:
+			attack_type = "sword_overhead"
+			swing_dir = (forward * 0.72 + Vector3(0.0, -0.69, 0.0)).normalized()
+
+	var impulse := _get_melee_impulse_strength(attack_type)
+	var world := get_world_3d()
+	var space := world.direct_space_state if world != null else null
+	var base_exclude := _get_projectile_exclude_rids()
+
 	var hit_any := false
+	var any_hs := false
+	var any_kill := false
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if not (node is Node3D) or node.get("is_dead") == true:
 			continue
@@ -695,39 +893,159 @@ func _perform_melee_hit() -> void:
 		if dist > attack_range:
 			continue
 		var dir := flat / maxf(dist, 0.001)
-		if dist < 0.7 or forward.dot(dir) >= cos_half_arc:
+		var in_attack_arc := false
+		if is_mounted and current_class == "warrior" and not is_bow_bash:
+			# While mounted, warrior swings strictly to the left/right flanks, never forward.
+			var side_dot := absf(right_axis.dot(dir))
+			in_attack_arc = side_dot >= cos(deg_to_rad(55.0))
+		else:
+			in_attack_arc = dist < 0.7 or forward.dot(dir) >= cos_half_arc
+		if in_attack_arc:
+			var resolved := _resolve_melee_hit_on_enemy(enemy, forward, right_axis, attack_type, space, base_exclude)
+			if resolved.is_empty():
+				continue
+			var hit_pos: Vector3 = resolved.get("position", enemy.global_position + Vector3(0.0, 1.12, 0.0))
+			var hit_normal: Vector3 = resolved.get("normal", -forward)
+			var bone_name := String(resolved.get("bone_name", "Chest"))
+			var hit_zone := String(resolved.get("hit_zone", "torso"))
+			var is_hs := bool(resolved.get("is_headshot", false))
+			var dmg_mult := float(resolved.get("damage_multiplier", 1.0))
+			var final_dmg := maxi(1, int(round(float(attack_damage) * (dmg_mult if is_hs else 1.0))))
+			var hit_dir := swing_dir
+			if attack_type == "sword_overhead":
+				hit_dir = (Vector3(dir.x, 0.0, dir.z) * 0.60 + swing_dir * 0.75 + Vector3(0.0, -0.35, 0.0)).normalized()
+			elif attack_type == "sword_slash":
+				hit_dir = (Vector3(dir.x, 0.0, dir.z) * 0.55 + swing_dir * 0.65).normalized()
+			else:
+				hit_dir = (Vector3(dir.x, 0.0, dir.z) * 0.92 + Vector3(0.0, 0.08, 0.0)).normalized()
+			var surf := _classify_arrow_enemy_surface(enemy, hit_pos, bone_name, hit_zone)
+			var hit_info := {
+				"hit_pos": hit_pos,
+				"hit_dir": hit_dir,
+				"hit_normal": hit_normal,
+				"bone_name": bone_name,
+				"hit_zone": hit_zone,
+				"is_headshot": is_hs,
+				"is_crit": is_hs,
+				"damage_multiplier": dmg_mult if is_hs else 1.0,
+				"attack_type": attack_type,
+				"impulse_strength": impulse * (1.2 if is_hs else 1.0),
+				"swing_dir": swing_dir,
+				"is_armored": surf == "armor",
+				"victim_is_player": false,
+				"source_is_player": true,
+				"camera": _aim_cam,
+			}
 			if enemy.has_method("take_damage"):
-				enemy.take_damage(attack_damage, dir)
+				enemy.take_damage(final_dmg, dir, true, hit_info)
 				hit_any = true
+				if is_hs:
+					any_hs = true
+				if (not is_instance_valid(enemy)) or enemy.get("is_dead") == true:
+					any_kill = true
 
-	if hit_any and combat_audio != null:
-		combat_audio.stream = SFX_HIT_IMPACT
-		combat_audio.pitch_scale = randf_range(0.94, 1.08)
-		combat_audio.play()
+	_melee_has_prev_tip = false
+	_melee_swing_dir = Vector3.ZERO
+	_melee_attack_anim = ""
+	if hit_any:
+		hit_landed.emit(any_hs, any_kill, attack_type)
+		if combat_audio != null:
+			combat_audio.stream = SFX_HIT_IMPACT
+			combat_audio.pitch_scale = randf_range(0.94, 1.08)
+			combat_audio.play()
 
 
-func take_damage(amount: int, from_dir: Vector3) -> void:
+func take_damage(amount: int, from_dir: Vector3, hit_info: Dictionary = {}) -> void:
 	if is_teleporting:
 		return
+	var hit_pos: Vector3 = hit_info.get("hit_pos", global_position + Vector3(0.0, 1.12, 0.0))
+	var hit_dir: Vector3 = hit_info.get("hit_dir", from_dir)
+	if hit_dir.length_squared() < 0.0001:
+		hit_dir = from_dir
+	var flat_from := Vector3(from_dir.x, 0.0, from_dir.z)
+	if hit_dir.length_squared() < 0.0001:
+		hit_dir = -model_pivot.global_transform.basis.z
+	hit_dir = hit_dir.normalized()
+	var hit_normal: Vector3 = hit_info.get("hit_normal", -hit_dir)
+	var is_hs: bool = bool(hit_info.get("is_headshot", false))
+	var bone_name: String = String(hit_info.get("bone_name", "Head" if is_hs else "Chest"))
+	var hit_zone: String = String(hit_info.get("hit_zone", "head" if is_hs else "torso"))
+	var attack_type: String = String(hit_info.get("attack_type", "sword_slash"))
+	var swing_dir: Vector3 = hit_info.get("swing_dir", hit_dir)
+	var is_armored: bool = bool(hit_info.get("is_armored", current_armor_set in ["knight", "raider", "blackguard", "paladin"]))
+	var host: Node = get_parent()
+
 	var can_shield := bool(CLASS_CONFIG.get(current_class, CLASS_CONFIG["warrior"])["can_use_shield"]) and current_shield_id != "none"
 	if is_blocking or (can_shield and Input.is_action_pressed("block")):
 		if not is_blocking:
 			_start_block()
-		velocity.x += from_dir.x * 3.8 * block_knockback_scale
-		velocity.z += from_dir.z * 3.8 * block_knockback_scale
+		var blk_dir := flat_from.normalized() if flat_from.length_squared() > 0.0001 else Vector3(hit_dir.x, 0.0, hit_dir.z)
+		velocity.x += blk_dir.x * 3.8 * block_knockback_scale
+		velocity.z += blk_dir.z * 3.8 * block_knockback_scale
 		if combat_audio != null:
 			combat_audio.stream = SFX_SHIELD_BLOCK
 			combat_audio.pitch_scale = randf_range(0.92, 1.08)
 			combat_audio.volume_db = 0.0
 			combat_audio.play()
+		DamageNumber.spawn(self, hit_pos, 0, {
+			"is_blocked": true,
+			"is_player_victim": true,
+			"hit_dir": hit_dir,
+		})
+		if host != null:
+			ImpactFeedback.play_hit(host, {
+				"hit_pos": hit_pos,
+				"hit_normal": hit_normal,
+				"hit_dir": hit_dir,
+				"is_blocked": true,
+				"is_armored": true,
+				"is_player_victim": true,
+				"attack_type": attack_type,
+				"flash": false,
+				"hitstop": false,
+				"camera": _aim_cam,
+				"shake_scale": 0.45,
+			})
 		blocked.emit()
 		return
 
 	stop_meditation()
 	health = maxi(0, health - amount)
+	var is_kill: bool = health <= 0
+	var full_hit_info := hit_info.duplicate()
+	full_hit_info["hit_pos"] = hit_pos
+	full_hit_info["hit_dir"] = hit_dir
+	full_hit_info["hit_normal"] = hit_normal
+	full_hit_info["bone_name"] = bone_name
+	full_hit_info["hit_zone"] = hit_zone
+	full_hit_info["is_headshot"] = is_hs
+	full_hit_info["is_crit"] = is_hs or bool(hit_info.get("is_crit", false))
+	full_hit_info["is_kill"] = is_kill
+	full_hit_info["attack_type"] = attack_type
+	full_hit_info["swing_dir"] = swing_dir
+	full_hit_info["is_armored"] = is_armored
+	full_hit_info["victim_is_player"] = true
+	full_hit_info["is_player_victim"] = true
+	full_hit_info["target"] = self
+	full_hit_info["camera"] = _aim_cam
+	full_hit_info["flash"] = not is_kill
+	_last_hit_info = full_hit_info
+
 	health_changed.emit(health, max_health)
 	damaged.emit()
-	_spawn_blood(-from_dir)
+	_spawn_blood(-hit_dir, hit_pos, is_hs)
+	DamageNumber.spawn(self, hit_pos, amount, {
+		"is_headshot": is_hs,
+		"is_crit": bool(full_hit_info["is_crit"]),
+		"is_kill": is_kill,
+		"is_player_victim": true,
+		"is_armored": is_armored,
+		"hit_dir": hit_dir,
+	})
+	if host != null:
+		ImpactFeedback.play_hit(host, full_hit_info)
+	if is_hs:
+		CritAudio.play_from_hit_info(self, full_hit_info, is_kill)
 
 	velocity.x += from_dir.x * 3.8
 	velocity.z += from_dir.z * 3.8
@@ -738,25 +1056,49 @@ func take_damage(amount: int, from_dir: Vector3) -> void:
 		action_audio.volume_db = -1.5
 		action_audio.play()
 
-	if health <= 0:
+	if is_kill:
+		_cancel_class_actions()
+		if _skeleton != null:
+			var ragdoll_info := full_hit_info.duplicate()
+			ragdoll_info["clone_visual"] = true
+			ragdoll_info["parent"] = host
+			ragdoll_info["initial_velocity"] = velocity
+			RagdollDeath.trigger(self, _skeleton, ragdoll_info)
+		ImpactFeedback.clear_flash(self)
+		_is_attacking = false
+		_attack_hit_pending = false
+		_attack_hit_timer = 0.0
+		_melee_has_prev_tip = false
+		_melee_swing_dir = Vector3.ZERO
+		_melee_attack_anim = ""
+		if is_blocking:
+			_stop_block()
 		velocity = Vector3.ZERO
 		global_position = _spawn_position
+		_sync_mounted_horse_now(true)
+		reset_physics_interpolation()
+		if camera_rig != null:
+			camera_rig.reset_physics_interpolation()
+		if spring_arm != null:
+			spring_arm.reset_physics_interpolation()
+		if _hit_rig != null and is_instance_valid(_hit_rig):
+			_hit_rig.sync_now()
 		health = max_health
 		health_changed.emit(health, max_health)
-		var wm := get_parent().get_node_or_null("WaveManager")
+		var wm := host.get_node_or_null("WaveManager") if host != null else null
 		if wm != null and wm.has_method("reset_waves"):
 			wm.reset_waves()
 
 
-func _spawn_blood(hit_dir: Vector3) -> void:
+func _spawn_blood(hit_dir: Vector3, hit_pos: Vector3 = Vector3.INF, is_headshot: bool = false) -> void:
 	var host: Node = get_parent()
 	if host == null:
 		return
 	var fx := BLOOD_SCENE.instantiate() as Node3D
 	host.add_child(fx)
-	fx.global_position = global_position + Vector3(0.0, 1.12, 0.0)
+	fx.global_position = hit_pos if hit_pos.is_finite() else (global_position + Vector3(0.0, 1.12, 0.0))
 	if fx.has_method("emit_burst"):
-		fx.emit_burst(hit_dir, false, false)
+		fx.emit_burst(hit_dir, is_headshot, false)
 
 
 func heal(amount: int) -> void:
@@ -853,12 +1195,15 @@ func _level_up_power() -> void:
 func _update_footsteps(delta: float) -> void:
 	var on_floor := is_on_floor()
 	if on_floor and not _was_on_floor:
-		_play_footstep(2.0)
-		if action_audio != null:
-			action_audio.stream = SFX_LAND_ARMOR
-			action_audio.pitch_scale = randf_range(0.94, 1.06)
-			action_audio.volume_db = -8.0
-			action_audio.play()
+		if is_mounted:
+			_play_footstep(1.5)
+		else:
+			_play_footstep(2.0)
+			if action_audio != null:
+				action_audio.stream = SFX_LAND_ARMOR
+				action_audio.pitch_scale = randf_range(0.94, 1.06)
+				action_audio.volume_db = -8.0
+				action_audio.play()
 		_step_timer = 0.25
 	elif on_floor:
 		var horiz_speed := Vector2(velocity.x, velocity.z).length()
@@ -866,7 +1211,10 @@ func _update_footsteps(delta: float) -> void:
 			_step_timer -= delta
 			if _step_timer <= 0.0:
 				_play_footstep()
-				_step_timer = run_step_interval if horiz_speed > walk_speed + 0.6 else walk_step_interval
+				if is_mounted:
+					_step_timer = lerpf(0.46, 0.23, clampf(horiz_speed / maxf(mounted_sprint_speed, 0.1), 0.0, 1.0))
+				else:
+					_step_timer = run_step_interval if horiz_speed > walk_speed + 0.6 else walk_step_interval
 		else:
 			_step_timer = 0.08
 	_was_on_floor = on_floor
@@ -933,7 +1281,7 @@ func _play_footstep(volume_offset_db: float = 0.0) -> void:
 	_last_step_indices[surface] = idx
 
 	footstep_audio.stream = clips[idx]
-	footstep_audio.pitch_scale = randf_range(0.92, 1.08)
+	footstep_audio.pitch_scale = randf_range(0.68, 0.82) if is_mounted else randf_range(0.92, 1.08)
 	footstep_audio.volume_db = -3.0 + volume_offset_db
 	footstep_audio.play()
 
@@ -958,18 +1306,21 @@ func _refresh_active_interactable(force_emit: bool = false) -> void:
 	_nearby_interactables = valid
 
 	var best: Node = null
-	var best_priority: int = -999999
-	var best_dist := INF
-	for item in _nearby_interactables:
-		var prio: int = int(item.get_interaction_priority()) if item.has_method("get_interaction_priority") else 0
-		var pos: Vector3 = item.get_interaction_position() if item.has_method("get_interaction_position") else (item as Node3D).global_position
-		var dx: float = pos.x - global_position.x
-		var dz: float = pos.z - global_position.z
-		var dist := dx * dx + dz * dz
-		if prio > best_priority or (prio == best_priority and dist < best_dist):
-			best_priority = prio
-			best_dist = dist
-			best = item
+	if is_mounted and mounted_horse != null and is_instance_valid(mounted_horse):
+		best = mounted_horse
+	else:
+		var best_priority: int = -999999
+		var best_dist := INF
+		for item in _nearby_interactables:
+			var prio: int = int(item.get_interaction_priority()) if item.has_method("get_interaction_priority") else 0
+			var pos: Vector3 = item.get_interaction_position() if item.has_method("get_interaction_position") else (item as Node3D).global_position
+			var dx: float = pos.x - global_position.x
+			var dz: float = pos.z - global_position.z
+			var dist := dx * dx + dz * dz
+			if prio > best_priority or (prio == best_priority and dist < best_dist):
+				best_priority = prio
+				best_dist = dist
+				best = item
 
 	if best == _active_interactable and not force_emit:
 		return
@@ -1464,23 +1815,42 @@ func _cancel_class_actions() -> void:
 
 func _update_aim_camera(delta: float) -> void:
 	var fp_active := _is_first_person_view()
-	var blend_speed := 12.0 if fp_active else 6.0
+	var mounted_aim_active := _is_mounted_aim_view()
+	var blend_speed := 12.0 if fp_active else (18.0 if is_mounted else 6.0)
 	_aim_blend = move_toward(_aim_blend, 1.0 if fp_active else 0.0, blend_speed * delta)
+	_mount_cam_blend = move_toward(_mount_cam_blend, 1.0 if is_mounted else 0.0, 7.0 * delta)
+	_mounted_aim_blend = move_toward(_mounted_aim_blend, 1.0 if mounted_aim_active else 0.0, (10.0 if mounted_aim_active else 6.0) * delta)
+
 	var t := _aim_blend * _aim_blend * (3.0 - 2.0 * _aim_blend)
+	var mt := _mount_cam_blend * _mount_cam_blend * (3.0 - 2.0 * _mount_cam_blend)
+	var mat := _mounted_aim_blend * _mounted_aim_blend * (3.0 - 2.0 * _mounted_aim_blend)
+
+	var base_rig_y := lerpf(1.38, 1.50, t)
+	var base_arm_pos := Vector3.ZERO
+	var base_spring_len := lerpf(3.9, 0.0, t)
+	var base_fov := lerpf(60.0, 52.0, t)
+
+	# Elevated third-person mounted camera & tight over-the-shoulder aim offset (clears rider head & 2.02m ears with minimal parallax).
+	var mount_rig_y := lerpf(2.40, 2.62, mat)
+	var mount_arm_pos := Vector3.ZERO.lerp(Vector3(0.32, 0.26, 0.0), mat)
+	var mount_spring_len := lerpf(5.6, 3.2, mat)
+	var mount_fov := lerpf(62.0, 52.0, mat)
+
 	if camera_rig != null:
-		camera_rig.position = Vector3(0.0, lerpf(1.38, 1.50, t), 0.0)
+		camera_rig.position = Vector3(0.0, lerpf(base_rig_y, mount_rig_y, mt), 0.0)
 	if spring_arm != null:
-		spring_arm.position = Vector3.ZERO
-		spring_arm.spring_length = lerpf(3.9, 0.0, t)
+		spring_arm.position = base_arm_pos.lerp(mount_arm_pos, mt)
+		spring_arm.spring_length = lerpf(base_spring_len, mount_spring_len, mt)
 	if _aim_cam != null:
-		_aim_cam.fov = lerpf(60.0, 52.0, t)
-	_set_first_person_body_hidden(_aim_blend > 0.45)
+		_aim_cam.fov = lerpf(base_fov, mount_fov, mt)
+	_set_first_person_body_hidden((not is_mounted) and (_aim_blend > 0.45))
+	var any_aim_cam := fp_active or mounted_aim_active
 	if _interior_camera != null and is_instance_valid(_interior_camera) and _aim_cam != null:
-		if fp_active and not _aim_cam.current:
-			if camera_rig != null:
+		if any_aim_cam and not _aim_cam.current:
+			if camera_rig != null and fp_active:
 				camera_rig.rotation.y = model_pivot.rotation.y
 			_aim_cam.current = true
-		elif not fp_active and _aim_blend <= 0.01 and not _interior_camera.current:
+		elif not any_aim_cam and _aim_blend <= 0.01 and _mounted_aim_blend <= 0.01 and not _interior_camera.current:
 			_interior_camera.current = true
 
 	if is_aiming():
@@ -1515,7 +1885,7 @@ func _update_fp_bowstring(pull_z: float) -> void:
 func _update_first_person_rig(delta: float) -> void:
 	if _fp_aim_rig == null:
 		return
-	var show_fp := (_aim_blend > 0.42) and (current_class == "hunter" or current_class == "mage")
+	var show_fp := (not is_mounted) and (_aim_blend > 0.42) and (current_class == "hunter" or current_class == "mage")
 	_fp_aim_rig.visible = show_fp
 	if not show_fp:
 		if _fp_bow_rig != null:
@@ -1611,7 +1981,9 @@ func _update_first_person_rig(delta: float) -> void:
 
 
 func _get_projectile_exclude_rids() -> Array[RID]:
-	var rids: Array[RID] = [get_rid()]
+	var rids: Array[RID] = _hit_rig.get_exclude_rids() if (_hit_rig != null and is_instance_valid(_hit_rig)) else [get_rid()]
+	if is_mounted and mounted_horse != null and is_instance_valid(mounted_horse) and mounted_horse is CollisionObject3D:
+		rids.append((mounted_horse as CollisionObject3D).get_rid())
 	var host := get_parent()
 	if host != null:
 		var wb := host.get_node_or_null("WorldBounds")
@@ -1629,18 +2001,40 @@ func _get_aim_target_point(max_dist: float = 80.0) -> Vector3:
 	var center := (vp.get_visible_rect().size * 0.5) if vp != null else Vector2(576.0, 324.0)
 	var ray_orig := _aim_cam.project_ray_origin(center)
 	var ray_dir := _aim_cam.project_ray_normal(center)
+	var ray_start := ray_orig
+	if is_mounted:
+		# Advance ray origin to the rider plane so objects behind the horse/rider never steal the reticle ray
+		# and close targets directly in front of the horse are never rejected by a camera-based min_dist.
+		var forward_to_rider := (global_position - ray_orig).dot(ray_dir)
+		if forward_to_rider > 0.0:
+			ray_start = ray_orig + ray_dir * maxf(0.0, forward_to_rider - 0.15)
 	var world := get_world_3d()
 	if world != null and world.direct_space_state != null:
-		var q := PhysicsRayQueryParameters3D.create(ray_orig, ray_orig + ray_dir * max_dist, 17, _get_projectile_exclude_rids())
-		q.collide_with_bodies = true
-		q.collide_with_areas = false
-		var hit := world.direct_space_state.intersect_ray(q)
+		var hit := _resolve_live_hit(world.direct_space_state, ray_start, ray_orig + ray_dir * max_dist, _get_projectile_exclude_rids())
 		if not hit.is_empty():
 			var hit_pos: Vector3 = hit["position"]
-			var min_dist := 0.35 if _is_first_person_view() else 1.35
-			if ray_orig.distance_to(hit_pos) > min_dist:
+			var min_dist := 0.35 if _is_first_person_view() else (0.25 if is_mounted else 1.35)
+			if ray_start.distance_to(hit_pos) > min_dist:
 				return hit_pos
 	return ray_orig + ray_dir * max_dist
+
+
+func _resolve_live_hit(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, base_exclude: Array[RID], radius: float = 0.0) -> Dictionary:
+	var exclude := base_exclude.duplicate()
+	for _attempt in range(3):
+		var hit: Dictionary = HitRig.sweep_sphere(space, from, to, radius, exclude, HitRig.LAYER_PROJECTILE_MASK) if radius > 0.0 else HitRig.resolve_hit(space, from, to, exclude, HitRig.LAYER_PROJECTILE_MASK)
+		if hit.is_empty():
+			return {}
+		if bool(hit.get("is_hitbox", false)):
+			var ent: Variant = hit.get("owner_entity")
+			if ent == null or not is_instance_valid(ent) or ent.get("is_dead") == true:
+				var bad_rid: RID = hit.get("rid", RID())
+				if bad_rid.is_valid():
+					exclude.append(bad_rid)
+					continue
+				return {}
+		return hit
+	return {}
 
 
 func _safe_look_at(node: Node3D, origin: Vector3, dir: Vector3) -> void:
@@ -1652,7 +2046,7 @@ func _safe_look_at(node: Node3D, origin: Vector3, dir: Vector3) -> void:
 func _sync_nocked_arrow_transform() -> void:
 	if _nocked_arrow_node == null or not _nocked_arrow_node.visible:
 		return
-	var bow_pos := _nocked_arrow_attach.global_position if _nocked_arrow_attach != null else (global_position + Vector3(0.0, 1.32, 0.0))
+	var bow_pos := _nocked_arrow_attach.global_position if _nocked_arrow_attach != null else (global_position + Vector3(0.0, 1.32 + (model_pivot.position.y if is_mounted and model_pivot != null else 0.0), 0.0))
 	var target_pt := _get_aim_target_point(80.0)
 	var aim_dir := (target_pt - bow_pos).normalized()
 	if aim_dir.length_squared() < 0.0001:
@@ -1764,7 +2158,7 @@ func _release_magic_orb() -> void:
 	if not is_charging_magic:
 		return
 	var released_charge := _magic_charge
-	var spawn_pos := global_position + Vector3(0.0, 1.32, 0.0)
+	var spawn_pos := global_position + Vector3(0.0, 1.32 + (model_pivot.position.y if is_mounted and model_pivot != null else 0.0), 0.0)
 	if _fp_magic_orb != null and _fp_aim_rig != null and _fp_aim_rig.visible:
 		spawn_pos = _fp_magic_orb.global_position
 	elif _hand_magic_orb != null:
@@ -1806,8 +2200,12 @@ func _start_attack() -> void:
 	_is_attacking = true
 	_attack_hit_pending = true
 	_attack_hit_timer = 0.25
+	_melee_attack_anim = anim_name
+	_melee_has_prev_tip = false
+	_melee_swing_dir = Vector3.ZERO
 	_current_anim = anim_name
 	_anim_player.play(anim_name, 0.08)
+	_sample_melee_swing_motion()
 	if is_bow_bash and combat_audio != null and SFX_BOW_BASH != null:
 		combat_audio.stream = SFX_BOW_BASH
 		combat_audio.volume_db = -0.5
@@ -1821,7 +2219,7 @@ func _fire_bow_arrow(charge: float = 1.0, launch_pos_override: Vector3 = Vector3
 	var host := get_parent()
 	if host == null:
 		return
-	var fallback_pos := _nocked_arrow_attach.global_position if _nocked_arrow_attach != null else (global_position + Vector3(0.0, 1.28, 0.0))
+	var fallback_pos := _nocked_arrow_attach.global_position if _nocked_arrow_attach != null else (global_position + Vector3(0.0, 1.28 + (model_pivot.position.y if is_mounted and model_pivot != null else 0.0), 0.0))
 	var spawn_pos := launch_pos_override if launch_pos_override.is_finite() else fallback_pos
 	var target_pt := _get_aim_target_point(80.0)
 	var dir := (target_pt - spawn_pos).normalized()
@@ -1861,6 +2259,19 @@ func _fire_bow_arrow(charge: float = 1.0, launch_pos_override: Vector3 = Vector3
 
 	_spawn_arrow_air_ring(start_pos, dir, c)
 
+	var arrow_trail := PROJECTILE_TRAIL_SCRIPT.new() as Node3D
+	arrow_trail.name = "ProjectileTrail"
+	arrow_trail.call(
+		"setup",
+		lerpf(0.22, 0.34, c),
+		lerpf(0.065, 0.115, c),
+		Color(1.0, 0.96, 0.84, lerpf(0.58, 0.88, c)),
+		Color(0.75, 0.88, 1.0, 0.0),
+		0.006,
+		0.08
+	)
+	arrow_root.add_child(arrow_trail)
+
 	var launch_speed := lerpf(10.5, 34.0, pow(c, 0.85))
 	var dmg := maxi(5, int(round(float(attack_damage) * lerpf(0.35, 1.95, pow(c, 1.15)))))
 	_active_arrows.append({
@@ -1897,6 +2308,19 @@ func _fire_magic_orb(spawn_pos: Vector3, charge: float) -> void:
 	_safe_look_at(orb_root, start_pos, dir)
 	_spawn_arrow_air_ring(start_pos, dir, c, Color(0.42, 0.92, 1.0), 0.85)
 
+	var orb_trail := PROJECTILE_TRAIL_SCRIPT.new() as Node3D
+	orb_trail.name = "ProjectileTrail"
+	orb_trail.call(
+		"setup",
+		lerpf(0.30, 0.42, c),
+		lerpf(0.18, 0.34, c),
+		Color(0.62, 0.96, 1.0, lerpf(0.72, 0.94, c)),
+		Color(0.18, 0.48, 1.0, 0.0),
+		0.02,
+		0.07
+	)
+	orb_root.add_child(orb_trail)
+
 	var dmg := maxi(6, int(round(float(attack_damage) * lerpf(0.35, 2.15, pow(c, 1.20)))))
 	_active_magic_orbs.append({
 		"node": orb_root,
@@ -1924,6 +2348,7 @@ func _update_arrows(delta: float) -> void:
 			continue
 		arrow["life"] = float(arrow["life"]) - delta
 		if float(arrow["life"]) <= 0.0:
+			_detach_projectile_trail(node)
 			node.queue_free()
 			continue
 
@@ -1945,52 +2370,12 @@ func _update_arrows(delta: float) -> void:
 			arrow["ring_timer"] = 0.055
 			_spawn_arrow_air_ring(p0 - flight_dir * 0.18, flight_dir, charge)
 
-		var step_xz := Vector2(step.x, step.z)
-		var step_xz_sq := step_xz.length_squared()
-		var hit_enemy: Node3D = null
-		var hit_enemy_pos := Vector3.ZERO
-		var best_dist := INF
-		for en in get_tree().get_nodes_in_group("enemies"):
-			if not (en is Node3D) or en.get("is_dead") == true:
-				continue
-			var e3 := en as Node3D
-			var seg_t := 0.0
-			if step_xz_sq > 0.000001:
-				var to_en_xz := Vector2(e3.global_position.x - p0.x, e3.global_position.z - p0.z)
-				seg_t = clampf(to_en_xz.dot(step_xz) / step_xz_sq, 0.0, 1.0)
-			else:
-				var head_pt := e3.global_position + Vector3(0.0, 1.55, 0.0)
-				seg_t = clampf((head_pt - p0).dot(flight_dir) / maxf(step_len, 0.001), 0.0, 1.0)
-			var closest := p0 + step * seg_t
-			var local_y := closest.y - e3.global_position.y
-			var horiz_d := Vector2(closest.x - e3.global_position.x, closest.z - e3.global_position.z).length()
-			if horiz_d <= 0.52 and local_y >= 0.05 and local_y <= 1.88:
-				var d2 := p0.distance_squared_to(closest)
-				if d2 < best_dist:
-					best_dist = d2
-					hit_enemy = e3
-					hit_enemy_pos = closest
-
-		if hit_enemy != null:
-			var surface := _classify_arrow_enemy_surface(hit_enemy, hit_enemy_pos)
-			var is_hs := _is_arrow_headshot(hit_enemy, hit_enemy_pos)
-			var final_dmg := int(round(float(arrow["damage"]) * (ARROW_HEADSHOT_MULT if is_hs else 1.0)))
-			last_arrow_was_headshot = is_hs
-			last_arrow_damage = final_dmg
-			if hit_enemy.has_method("take_damage"):
-				var flat_dir := Vector3(flight_dir.x, 0.0, flight_dir.z).normalized()
-				hit_enemy.take_damage(final_dmg, flat_dir, false)
-			_play_arrow_impact_at(hit_enemy_pos, surface, 1.5 if is_hs else 0.0)
-			if is_hs:
-				_spawn_headshot_flash(hit_enemy_pos)
-			elif surface == "armor":
-				_spawn_metal_sparks(hit_enemy_pos, -flight_dir)
-			_spawn_arrow_air_ring(hit_enemy_pos, flight_dir, charge * (1.35 if is_hs else 1.15))
-			if is_instance_valid(hit_enemy) and hit_enemy.get("is_dead") != true:
-				_lodge_arrow_in_enemy(node, hit_enemy, hit_enemy_pos, flight_dir)
-			else:
-				node.queue_free()
-			continue
+		var world_hit: Dictionary = {}
+		var world_hit_dist_sq := INF
+		if space != null:
+			world_hit = _resolve_live_hit(space, p0, p1, _get_projectile_exclude_rids())
+			if not world_hit.is_empty():
+				world_hit_dist_sq = p0.distance_squared_to(world_hit["position"])
 
 		var hit_loot: Node3D = null
 		var hit_loot_pos := Vector3.ZERO
@@ -2009,35 +2394,75 @@ func _update_arrows(delta: float) -> void:
 					hit_loot = l3
 					hit_loot_pos = closest
 
-		if hit_loot != null:
+		if hit_loot != null and best_loot_dist < world_hit_dist_sq:
 			var loot_surface := _classify_arrow_loot_surface(hit_loot)
 			last_arrow_was_headshot = false
 			last_arrow_damage = 0
 			_play_arrow_impact_at(hit_loot_pos, loot_surface)
 			if loot_surface == "armor":
 				_spawn_metal_sparks(hit_loot_pos, -flight_dir)
+			_detach_projectile_trail(node)
 			node.queue_free()
 			continue
 
-		if space != null:
-			var ray_q := PhysicsRayQueryParameters3D.create(p0, p1, 1, _get_projectile_exclude_rids())
-			ray_q.collide_with_bodies = true
-			ray_q.collide_with_areas = false
-			var hit := space.intersect_ray(ray_q)
-			if not hit.is_empty():
-				var hit_pos: Vector3 = hit["position"]
-				var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
-				var collider: Object = hit.get("collider")
-				var static_surface := _classify_arrow_static_surface(collider, hit_pos, hit_normal)
-				last_arrow_was_headshot = false
-				last_arrow_damage = 0
-				_play_arrow_impact_at(hit_pos, static_surface)
-				if static_surface == "stone":
-					_spawn_metal_sparks(hit_pos, hit_normal)
-					node.queue_free()
-				else:
-					_lodge_arrow(node, hit_pos, flight_dir, collider as Node3D, 12.0)
-				continue
+		if not world_hit.is_empty():
+			var hit_pos: Vector3 = world_hit["position"]
+			var hit_normal: Vector3 = world_hit.get("normal", -flight_dir)
+			if bool(world_hit.get("is_hitbox", false)):
+				var owner_obj: Variant = world_hit.get("owner_entity")
+				if owner_obj is Node3D and (owner_obj as Node).is_in_group("enemies") and owner_obj.get("is_dead") != true:
+					var hit_enemy := owner_obj as Node3D
+					var bone_name := String(world_hit.get("bone_name", "Chest"))
+					var hit_zone := String(world_hit.get("hit_zone", "torso"))
+					var is_hs := bool(world_hit.get("is_headshot", false))
+					var dmg_mult := float(world_hit.get("damage_multiplier", ARROW_HEADSHOT_MULT if is_hs else 1.0))
+					var surface := _classify_arrow_enemy_surface(hit_enemy, hit_pos, bone_name, hit_zone)
+					var final_dmg := maxi(1, int(round(float(arrow["damage"]) * dmg_mult)))
+					last_arrow_was_headshot = is_hs
+					last_arrow_damage = final_dmg
+					var flat_dir := Vector3(flight_dir.x, 0.0, flight_dir.z)
+					flat_dir = flat_dir.normalized() if flat_dir.length_squared() > 0.0001 else flight_dir
+					var hit_info := {
+						"hit_pos": hit_pos,
+						"hit_dir": flight_dir,
+						"hit_normal": hit_normal,
+						"bone_name": bone_name,
+						"hit_zone": hit_zone,
+						"is_headshot": is_hs,
+						"is_crit": is_hs,
+						"damage_multiplier": dmg_mult,
+						"attack_type": "arrow",
+						"impulse_strength": lerpf(78.0, 128.0, charge) * (1.28 if is_hs else 1.0),
+						"swing_dir": flight_dir,
+						"is_armored": surface == "armor",
+						"victim_is_player": false,
+						"source_is_player": true,
+						"camera": _aim_cam,
+					}
+					if hit_enemy.has_method("take_damage"):
+						hit_enemy.take_damage(final_dmg, flat_dir, false, hit_info)
+					var is_kill: bool = (not is_instance_valid(hit_enemy)) or (hit_enemy.get("is_dead") == true)
+					_play_arrow_impact_at(hit_pos, surface, 1.5 if is_hs else 0.0)
+					_spawn_arrow_air_ring(hit_pos, flight_dir, charge * (1.35 if is_hs else 1.15))
+					hit_landed.emit(is_hs, is_kill, "arrow")
+					if is_instance_valid(hit_enemy) and hit_enemy.get("is_dead") != true:
+						_lodge_arrow_in_enemy(node, hit_enemy, hit_pos, flight_dir, bone_name)
+					else:
+						_detach_projectile_trail(node)
+						node.queue_free()
+					continue
+			var collider: Object = world_hit.get("collider")
+			var static_surface := _classify_arrow_static_surface(collider, hit_pos, hit_normal)
+			last_arrow_was_headshot = false
+			last_arrow_damage = 0
+			_play_arrow_impact_at(hit_pos, static_surface)
+			if static_surface == "stone":
+				_spawn_metal_sparks(hit_pos, hit_normal)
+				_detach_projectile_trail(node)
+				node.queue_free()
+			else:
+				_lodge_arrow(node, hit_pos, flight_dir, collider as Node3D, 12.0)
+			continue
 
 		node.global_position = p1
 		_safe_look_at(node, p1, flight_dir)
@@ -2123,10 +2548,18 @@ func _classify_arrow_static_surface(collider: Object, hit_pos: Vector3, hit_norm
 	return "tree"
 
 
-func _classify_arrow_enemy_surface(enemy: Node3D, hit_pos: Vector3) -> String:
+func _classify_arrow_enemy_surface(enemy: Node3D, hit_pos: Vector3, bone_name: String = "", hit_zone: String = "") -> String:
 	var armor_val: Variant = enemy.get("armor_set_id")
 	var armor_id := String(armor_val) if armor_val != null else ""
 	if armor_id in ["", "none", "hunter", "mage"]:
+		return "flesh"
+	if hit_zone != "":
+		if hit_zone == "head" or hit_zone == "torso":
+			return "armor"
+		if armor_id == "raider":
+			return "flesh"
+		if bone_name in ["Thigh.L", "Thigh.R", "Shin.L", "Shin.R", "Foot.L", "Foot.R", "Forearm.L", "Forearm.R", "Hand.L", "Hand.R"]:
+			return "armor"
 		return "flesh"
 	var local_y := hit_pos.y - enemy.global_position.y
 	var lateral := Vector2(hit_pos.x - enemy.global_position.x, hit_pos.z - enemy.global_position.z).length()
@@ -2291,6 +2724,7 @@ func _play_arrow_impact_at(pos: Vector3, material: String = "tree", extra_vol_db
 
 
 func _stop_arrow_flight_fx(arrow_node: Node3D) -> void:
+	_detach_projectile_trail(arrow_node)
 	var flight_audio := arrow_node.get_node_or_null("ArrowFlightAudio") as AudioStreamPlayer3D
 	if flight_audio != null:
 		flight_audio.autoplay = false
@@ -2308,6 +2742,14 @@ func _stop_arrow_flight_fx(arrow_node: Node3D) -> void:
 			(vfx_root as Node3D).visible = false
 
 
+func _detach_projectile_trail(proj_node: Node3D) -> void:
+	if proj_node == null or not is_instance_valid(proj_node):
+		return
+	var trail := proj_node.get_node_or_null("ProjectileTrail")
+	if trail != null and is_instance_valid(trail) and trail.has_method("detach_and_fade"):
+		trail.call("detach_and_fade")
+
+
 func _lodge_arrow(arrow_node: Node3D, hit_pos: Vector3, dir: Vector3, attach_parent: Node3D = null, life_sec: float = 12.0) -> void:
 	_stop_arrow_flight_fx(arrow_node)
 	var stick_pos := hit_pos - dir * 0.14
@@ -2322,25 +2764,27 @@ func _lodge_arrow(arrow_node: Node3D, hit_pos: Vector3, dir: Vector3, attach_par
 	})
 
 
-func _lodge_arrow_in_enemy(arrow_node: Node3D, enemy: Node3D, hit_pos: Vector3, dir: Vector3) -> void:
+func _lodge_arrow_in_enemy(arrow_node: Node3D, enemy: Node3D, hit_pos: Vector3, dir: Vector3, bone_name_override: String = "") -> void:
 	_stop_arrow_flight_fx(arrow_node)
 	var stick_pos := hit_pos - dir * 0.12
 	arrow_node.global_position = stick_pos
 	_safe_look_at(arrow_node, stick_pos, dir)
 
-	var local_y := hit_pos.y - enemy.global_position.y
-	var bone_name := "Chest"
-	if local_y >= 1.44:
-		bone_name = "Head"
-	elif local_y >= 1.12:
+	var bone_name := bone_name_override
+	if bone_name == "":
+		var local_y := hit_pos.y - enemy.global_position.y
 		bone_name = "Chest"
-	elif local_y >= 0.82:
-		bone_name = "Pelvis"
-	else:
-		var enemy_pivot := enemy.get_node_or_null("ModelPivot") as Node3D
-		var right_axis := enemy_pivot.global_transform.basis.x if enemy_pivot != null else enemy.global_transform.basis.x
-		var to_hit := hit_pos - enemy.global_position
-		bone_name = "Thigh.L" if to_hit.dot(right_axis) < 0.0 else "Thigh.R"
+		if local_y >= 1.44:
+			bone_name = "Head"
+		elif local_y >= 1.12:
+			bone_name = "Chest"
+		elif local_y >= 0.82:
+			bone_name = "Pelvis"
+		else:
+			var enemy_pivot := enemy.get_node_or_null("ModelPivot") as Node3D
+			var right_axis := enemy_pivot.global_transform.basis.x if enemy_pivot != null else enemy.global_transform.basis.x
+			var to_hit := hit_pos - enemy.global_position
+			bone_name = "Thigh.L" if to_hit.dot(right_axis) < 0.0 else "Thigh.R"
 
 	var skel := _find_skeleton(enemy)
 	if skel != null:
@@ -2403,6 +2847,7 @@ func _update_magic_orbs(delta: float) -> void:
 			continue
 		orb["life"] = float(orb["life"]) - delta
 		if float(orb["life"]) <= 0.0:
+			_detach_projectile_trail(node)
 			node.queue_free()
 			continue
 
@@ -2428,54 +2873,88 @@ func _update_magic_orbs(delta: float) -> void:
 
 		var impact_pt := p1
 		var exploded := false
-		for en in get_tree().get_nodes_in_group("enemies"):
-			if not (en is Node3D) or en.get("is_dead") == true:
-				continue
-			var e3 := en as Node3D
-			var target_pt := e3.global_position + Vector3(0.0, 1.05, 0.0)
-			var seg_t := clampf((target_pt - p0).dot(dir) / maxf(step.length(), 0.001), 0.0, 1.0)
-			var closest := p0 + dir * (seg_t * step.length())
-			if Vector2(closest.x - target_pt.x, closest.z - target_pt.z).length() <= 0.72 and absf(closest.y - target_pt.y) <= 1.15:
-				impact_pt = closest
-				exploded = true
-				break
-
-		if not exploded and space != null:
-			var ray_q := PhysicsRayQueryParameters3D.create(p0, p1, 1, [get_rid()])
-			ray_q.collide_with_bodies = true
-			ray_q.collide_with_areas = false
-			var hit := space.intersect_ray(ray_q)
-			if not hit.is_empty():
-				impact_pt = hit["position"]
+		var sweep_hit: Dictionary = {}
+		if space != null:
+			var orb_radius := lerpf(0.11, 0.22, orb_charge)
+			sweep_hit = _resolve_live_hit(space, p0, p1, _get_projectile_exclude_rids(), orb_radius)
+			if not sweep_hit.is_empty():
+				impact_pt = sweep_hit["position"]
 				exploded = true
 
 		if exploded:
 			var splash_r: float = float(orb["splash_radius"])
 			var dmg: int = int(orb["damage"])
 			last_magic_damage = dmg
+			var direct_enemy: Node3D = null
+			var direct_is_hs := false
+			var direct_bone := String(sweep_hit.get("bone_name", "Chest"))
+			var direct_zone := String(sweep_hit.get("hit_zone", "torso"))
+			var direct_mult := float(sweep_hit.get("damage_multiplier", 1.0))
+			if bool(sweep_hit.get("is_hitbox", false)):
+				var owner_obj: Variant = sweep_hit.get("owner_entity")
+				if owner_obj is Node3D and (owner_obj as Node).is_in_group("enemies") and owner_obj.get("is_dead") != true:
+					direct_enemy = owner_obj as Node3D
+					direct_is_hs = bool(sweep_hit.get("is_headshot", false))
+			var hit_normal: Vector3 = sweep_hit.get("normal", -dir)
 			var hit_any := false
+			var any_kill := false
 			for en in get_tree().get_nodes_in_group("enemies"):
 				if not (en is Node3D) or en.get("is_dead") == true:
 					continue
 				var e3 := en as Node3D
-				if e3.global_position.distance_to(impact_pt) <= splash_r:
-					var kb := (e3.global_position - impact_pt)
-					kb.y = 0.0
-					kb = kb.normalized() if kb.length_squared() > 0.001 else Vector3(dir.x, 0.0, dir.z).normalized()
-					if e3.has_method("take_damage"):
-						e3.take_damage(dmg, kb)
+				var is_direct := (e3 == direct_enemy)
+				var dist_to_impact := e3.global_position.distance_to(impact_pt)
+				if not is_direct and dist_to_impact > splash_r:
+					continue
+				var kb := e3.global_position - impact_pt
+				kb.y = 0.0
+				kb = kb.normalized() if kb.length_squared() > 0.001 else Vector3(dir.x, 0.0, dir.z).normalized()
+				var hit_pos := impact_pt if is_direct else (e3.global_position + Vector3(0.0, 1.05, 0.0))
+				var hit_dir := dir if is_direct else (kb + Vector3(0.0, 0.22, 0.0)).normalized()
+				var e_is_hs := is_direct and direct_is_hs
+				var e_bone := direct_bone if is_direct else "Chest"
+				var e_zone := direct_zone if is_direct else "torso"
+				var e_mult := direct_mult if e_is_hs else 1.0
+				var e_dmg := maxi(1, int(round(float(dmg) * e_mult)))
+				var falloff := 1.0 if is_direct else lerpf(0.65, 1.0, clampf(1.0 - dist_to_impact / maxf(splash_r, 0.01), 0.0, 1.0))
+				var surf := _classify_arrow_enemy_surface(e3, hit_pos, e_bone, e_zone)
+				var hit_info := {
+					"hit_pos": hit_pos,
+					"hit_dir": hit_dir,
+					"hit_normal": hit_normal if is_direct else -hit_dir,
+					"bone_name": e_bone,
+					"hit_zone": e_zone,
+					"is_headshot": e_is_hs,
+					"is_crit": e_is_hs,
+					"damage_multiplier": e_mult,
+					"attack_type": "magic",
+					"impulse_strength": lerpf(165.0, 245.0, orb_charge) * falloff * (1.15 if e_is_hs else 1.0),
+					"swing_dir": hit_dir,
+					"is_armored": surf == "armor",
+					"victim_is_player": false,
+					"source_is_player": true,
+					"camera": _aim_cam,
+				}
+				if e3.has_method("take_damage"):
+					e3.take_damage(e_dmg, kb, true, hit_info)
 					hit_any = true
+					if (not is_instance_valid(e3)) or e3.get("is_dead") == true:
+						any_kill = true
 			_spawn_magic_impact(impact_pt)
-			if hit_any and combat_audio != null:
-				combat_audio.stream = SFX_HIT_IMPACT
-				combat_audio.pitch_scale = randf_range(0.85, 1.02)
-				combat_audio.play()
+			if hit_any:
+				hit_landed.emit(direct_is_hs, any_kill, "magic")
+				if combat_audio != null:
+					combat_audio.stream = SFX_HIT_IMPACT
+					combat_audio.pitch_scale = randf_range(0.85, 1.02)
+					combat_audio.play()
+			_detach_projectile_trail(node)
 			node.queue_free()
 			continue
 
 		if traveled >= max_dist:
 			last_magic_dissolved_distance = traveled
 			_spawn_magic_dissolve(p1)
+			_detach_projectile_trail(node)
 			node.queue_free()
 			continue
 
@@ -2578,28 +3057,65 @@ func _on_animation_finished(anim_name: StringName) -> void:
 		_current_anim = ""
 
 
+func _update_rider_pose_modifier() -> void:
+	if _rider_pose_modifier == null:
+		return
+	_rider_pose_modifier.is_mounted = is_mounted
+	_rider_pose_modifier.upper_body_free = is_blocking or _is_attacking or is_aiming()
+	_rider_pose_modifier.has_shield = (
+		current_class == "warrior"
+		and current_shield_id != "none"
+		and not (current_weapon_id in TWO_HANDED_WEAPONS)
+	)
+	if is_mounted and mounted_horse != null and is_instance_valid(mounted_horse) and mounted_horse.has_method("get_saddle_motion"):
+		var motion: Dictionary = mounted_horse.get_saddle_motion()
+		_rider_pose_modifier.saddle_bob_y = float(motion.get("bob_y", 0.0))
+		_rider_pose_modifier.bank_roll = float(motion.get("bank_roll", 0.0))
+		_rider_pose_modifier.horse_pitch = float(motion.get("pitch", 0.0))
+		_rider_pose_modifier.turn_yaw = float(motion.get("steer_yaw", 0.0))
+		_rider_pose_modifier.speed_ratio = float(motion.get("speed_ratio", 0.0))
+	else:
+		_rider_pose_modifier.saddle_bob_y = 0.0
+		_rider_pose_modifier.bank_roll = 0.0
+		_rider_pose_modifier.horse_pitch = 0.0
+		_rider_pose_modifier.turn_yaw = 0.0
+		_rider_pose_modifier.speed_ratio = 0.0
+
+
 func _update_animation() -> void:
 	if _anim_player == null:
 		return
 
 	if is_blocking:
+		_anim_player.speed_scale = 1.0
 		_play_anim("Block", 0.04)
 		return
 
 	if _is_attacking:
+		_anim_player.speed_scale = 1.0
 		return
 
 	if is_drawing_bow or is_hunter_aiming:
+		_anim_player.speed_scale = 1.0
 		_play_anim("BowDraw", 0.08)
 		return
 
 	if is_charging_magic:
+		_anim_player.speed_scale = 1.0
 		_play_anim("MageCharge", 0.10)
 		return
 
 	if is_meditating:
+		_anim_player.speed_scale = 1.0
 		_play_anim("Meditate", 0.18)
 		return
+
+	if is_mounted:
+		_play_anim("Idle", 0.16)
+		_anim_player.speed_scale = 0.65
+		return
+
+	_anim_player.speed_scale = 1.0
 
 	if not is_on_floor():
 		_play_anim("Jump", 0.12)
@@ -2752,6 +3268,20 @@ func can_use_portal() -> bool:
 	return not is_teleporting and _portal_cooldown <= 0.0
 
 
+func _sync_mounted_horse_now(reset_interp: bool = false) -> void:
+	if is_mounted and mounted_horse != null and is_instance_valid(mounted_horse):
+		mounted_horse.global_position = Vector3(global_position.x, global_position.y, global_position.z)
+		if model_pivot != null:
+			mounted_horse.rotation.y = model_pivot.rotation.y
+		if reset_interp:
+			mounted_horse.reset_physics_interpolation()
+
+
+func _set_portal_unit_position(pos: Vector3) -> void:
+	global_position = pos
+	_sync_mounted_horse_now(false)
+
+
 func begin_portal_teleport(source_portal: Node3D, target_portal: Node3D) -> void:
 	if source_portal == null or target_portal == null or not can_use_portal():
 		return
@@ -2759,6 +3289,7 @@ func begin_portal_teleport(source_portal: Node3D, target_portal: Node3D) -> void
 	is_teleporting = true
 	_portal_cooldown = 1.65
 	stop_meditation()
+	_cancel_class_actions()
 	_is_attacking = false
 	_attack_hit_pending = false
 	_attack_hit_timer = 0.0
@@ -2766,11 +3297,35 @@ func begin_portal_teleport(source_portal: Node3D, target_portal: Node3D) -> void
 		_stop_block()
 	velocity = Vector3.ZERO
 
+	# Settle any mid-mount arc immediately so rider and horse enter the portal locked together.
+	if is_mounted and mounted_horse != null and is_instance_valid(mounted_horse):
+		if _mount_tween != null and _mount_tween.is_valid():
+			_mount_tween.kill()
+		is_mounting = false
+		if model_pivot != null:
+			var saddle_y: float = mounted_horse.get_saddle_height() if mounted_horse.has_method("get_saddle_height") else 0.84
+			model_pivot.position.y = saddle_y
+		_sync_mounted_horse_now(true)
+
 	_portal_aura_meshes.clear()
 	_collect_meshes(character_model, _portal_aura_meshes)
 	for mesh in _portal_aura_meshes:
 		if mesh.visible and _portal_aura_mat != null:
 			mesh.material_overlay = _portal_aura_mat
+
+	_portal_horse_aura_meshes.clear()
+	_portal_horse_pivot = null
+	_portal_horse_base_scale = Vector3.ONE
+	if is_mounted and mounted_horse != null and is_instance_valid(mounted_horse):
+		_portal_horse_pivot = mounted_horse.get_node_or_null("ModelPivot") as Node3D
+		if _portal_horse_pivot != null:
+			_portal_horse_base_scale = _portal_horse_pivot.scale
+			_collect_meshes(_portal_horse_pivot, _portal_horse_aura_meshes)
+		else:
+			_collect_meshes(mounted_horse, _portal_horse_aura_meshes)
+		for mesh in _portal_horse_aura_meshes:
+			if mesh.visible and _portal_aura_mat != null:
+				mesh.material_overlay = _portal_aura_mat
 
 	if _portal_aura_mat != null:
 		_portal_aura_mat.set_shader_parameter("intensity", 0.0)
@@ -2792,7 +3347,7 @@ func begin_portal_teleport(source_portal: Node3D, target_portal: Node3D) -> void
 
 	var pull_pos := Vector3(
 		source_portal.global_position.x,
-		source_portal.global_position.y + 0.24,
+		source_portal.global_position.y + (0.05 if is_mounted else 0.24),
 		source_portal.global_position.z
 	)
 	var depart_scale := Vector3(
@@ -2803,8 +3358,15 @@ func begin_portal_teleport(source_portal: Node3D, target_portal: Node3D) -> void
 
 	_portal_tween = create_tween()
 	_portal_tween.set_parallel(true)
-	_portal_tween.tween_property(self, "global_position", pull_pos, 0.40).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_portal_tween.tween_method(_set_portal_unit_position, global_position, pull_pos, 0.40).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	_portal_tween.tween_property(model_pivot, "scale", depart_scale, 0.40).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	if _portal_horse_pivot != null and is_instance_valid(_portal_horse_pivot):
+		var horse_depart_scale := Vector3(
+			_portal_horse_base_scale.x * 0.08,
+			_portal_horse_base_scale.y * 1.25,
+			_portal_horse_base_scale.z * 0.08
+		)
+		_portal_tween.tween_property(_portal_horse_pivot, "scale", horse_depart_scale, 0.40).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	if _portal_aura_mat != null:
 		_portal_tween.tween_property(_portal_aura_mat, "shader_parameter/intensity", 1.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_portal_tween.tween_property(_portal_aura_mat, "shader_parameter/dissolve_wave", 1.0, 0.40)
@@ -2822,12 +3384,22 @@ func _on_portal_depart_finished(target_portal: Node3D) -> void:
 		return
 
 	var exit_dir: Vector3 = target_portal.get_exit_direction() if target_portal.has_method("get_exit_direction") else Vector3(0.0, 0.0, 1.0)
-	var emerge_pos := target_portal.global_position + exit_dir * 0.95 + Vector3(0.0, 0.22, 0.0)
-	var arrival_pos: Vector3 = target_portal.get_arrival_position() if target_portal.has_method("get_arrival_position") else (target_portal.global_position + Vector3(0.0, 0.05, 1.65))
-	global_position = emerge_pos
+	var extra_clearance := 0.95 if is_mounted else 0.0
+	var emerge_pos := target_portal.global_position + exit_dir * (0.95 + extra_clearance * 0.4) + Vector3(0.0, 0.05 if is_mounted else 0.22, 0.0)
+	var base_arrival: Vector3 = target_portal.get_arrival_position() if target_portal.has_method("get_arrival_position") else (target_portal.global_position + Vector3(0.0, 0.05, 1.65))
+	var arrival_pos := base_arrival + exit_dir * extra_clearance
 	var exit_yaw := atan2(-exit_dir.x, -exit_dir.z)
 	model_pivot.rotation.y = exit_yaw
 	camera_rig.rotation.y = exit_yaw
+	_set_portal_unit_position(emerge_pos)
+	_sync_mounted_horse_now(true)
+	reset_physics_interpolation()
+	if camera_rig != null:
+		camera_rig.reset_physics_interpolation()
+	if spring_arm != null:
+		spring_arm.reset_physics_interpolation()
+	if _hit_rig != null and is_instance_valid(_hit_rig):
+		_hit_rig.sync_now()
 
 	if target_portal.has_method("play_arrival_surge"):
 		target_portal.play_arrival_surge()
@@ -2841,10 +3413,12 @@ func _on_portal_depart_finished(target_portal: Node3D) -> void:
 
 	_portal_tween = create_tween()
 	_portal_tween.set_parallel(true)
-	_portal_tween.tween_property(self, "global_position", arrival_pos, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_portal_tween.tween_method(_set_portal_unit_position, emerge_pos, arrival_pos, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_portal_tween.tween_property(model_pivot, "scale", _base_model_pivot_scale, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if _portal_horse_pivot != null and is_instance_valid(_portal_horse_pivot):
+		_portal_tween.tween_property(_portal_horse_pivot, "scale", _portal_horse_base_scale, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if cam != null:
-		_portal_tween.tween_property(cam, "fov", 60.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_portal_tween.tween_property(cam, "fov", 62.0 if is_mounted else 60.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if overlay_mat != null:
 		_portal_tween.tween_property(overlay_mat, "shader_parameter/progress", 0.0, 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	if _portal_aura_mat != null:
@@ -2858,8 +3432,152 @@ func _finish_portal_teleport() -> void:
 		if is_instance_valid(mesh):
 			mesh.material_overlay = null
 	_portal_aura_meshes.clear()
+	for mesh in _portal_horse_aura_meshes:
+		if is_instance_valid(mesh):
+			mesh.material_overlay = null
+	_portal_horse_aura_meshes.clear()
 	if model_pivot != null:
 		model_pivot.scale = _base_model_pivot_scale
+	if _portal_horse_pivot != null and is_instance_valid(_portal_horse_pivot):
+		_portal_horse_pivot.scale = _portal_horse_base_scale
+	_portal_horse_pivot = null
+	_sync_mounted_horse_now(true)
+	reset_physics_interpolation()
+	if camera_rig != null:
+		camera_rig.reset_physics_interpolation()
+	if spring_arm != null:
+		spring_arm.reset_physics_interpolation()
+	if _hit_rig != null and is_instance_valid(_hit_rig):
+		_hit_rig.sync_now()
 	velocity = Vector3.ZERO
 	is_teleporting = false
 	_portal_trail_timer = 1.8
+
+
+func toggle_mount(horse: Node3D) -> void:
+	if is_mounting or is_teleporting:
+		return
+	if is_mounted and mounted_horse == horse:
+		dismount_horse()
+	elif not is_mounted and horse != null and is_instance_valid(horse):
+		mount_horse(horse)
+
+
+func mount_horse(horse: Node3D) -> void:
+	if is_mounted or is_mounting or is_teleporting or horse == null or not is_instance_valid(horse):
+		return
+	stop_meditation()
+	_stop_block()
+	_cancel_class_actions()
+
+	is_mounting = true
+	is_mounted = true
+	mounted_horse = horse
+	collision_mask |= LAYER_MOUNT_BLOCKER
+	if _base_model_pivot_y == 0.0 and model_pivot != null:
+		_base_model_pivot_y = model_pivot.position.y
+
+	if horse is CollisionObject3D:
+		var horse_obj := horse as CollisionObject3D
+		add_collision_exception_with(horse_obj)
+		if spring_arm != null:
+			spring_arm.add_excluded_object(horse_obj.get_rid())
+	if horse.has_method("set_mounted"):
+		horse.set_mounted(true, self)
+
+	global_position = Vector3(horse.global_position.x, horse.global_position.y, horse.global_position.z)
+	if model_pivot != null:
+		model_pivot.rotation.y = horse.rotation.y
+
+	var saddle_y: float = horse.get_saddle_height() if horse.has_method("get_saddle_height") else 0.84
+	if _mount_tween != null and _mount_tween.is_valid():
+		_mount_tween.kill()
+	_mount_tween = create_tween()
+	_mount_tween.set_trans(Tween.TRANS_CUBIC)
+	_mount_tween.set_ease(Tween.EASE_OUT)
+	if model_pivot != null:
+		var apex_y := saddle_y + 0.34
+		_mount_tween.tween_property(model_pivot, "position:y", apex_y, 0.18)
+		_mount_tween.tween_property(model_pivot, "position:y", saddle_y, 0.16)
+	_mount_tween.finished.connect(func() -> void:
+		is_mounting = false
+		_refresh_active_interactable(true)
+	)
+	interactable_changed.emit(true, "E", "Dismount Horse")
+
+
+func _find_safe_dismount_position(horse: Node3D) -> Vector3:
+	var basis := horse.global_transform.basis
+	var candidates: Array[Vector3] = [
+		basis.x * 1.15,
+		-basis.x * 1.15,
+		basis.z * 1.35,
+		-basis.z * 1.35,
+		basis.x * 0.85,
+		-basis.x * 0.85,
+	]
+	var world := get_world_3d()
+	var space := world.direct_space_state if world != null else null
+	var exclude: Array[RID] = [get_rid()]
+	if horse is CollisionObject3D:
+		exclude.append((horse as CollisionObject3D).get_rid())
+
+	var origin_pos := horse.global_position + Vector3(0.0, 0.9, 0.0)
+	if space != null:
+		var sphere := SphereShape3D.new()
+		sphere.radius = 0.30
+		var shape_query := PhysicsShapeQueryParameters3D.new()
+		shape_query.shape = sphere
+		shape_query.collision_mask = 1
+		shape_query.exclude = exclude
+		shape_query.collide_with_bodies = true
+		shape_query.collide_with_areas = false
+
+		for offset in candidates:
+			var flat_off := Vector3(offset.x, 0.0, offset.z)
+			var target_pos := horse.global_position + flat_off
+			var ray_query := PhysicsRayQueryParameters3D.create(origin_pos, target_pos + Vector3(0.0, 0.9, 0.0), 1, exclude)
+			ray_query.collide_with_bodies = true
+			ray_query.collide_with_areas = false
+			if not space.intersect_ray(ray_query).is_empty():
+				continue
+			shape_query.transform = Transform3D(Basis.IDENTITY, target_pos + Vector3(0.0, 0.9, 0.0))
+			if space.intersect_shape(shape_query, 1).is_empty():
+				return target_pos
+
+	var fallback := basis.x * 1.15
+	return Vector3(horse.global_position.x + fallback.x, horse.global_position.y, horse.global_position.z + fallback.z)
+
+
+func dismount_horse() -> void:
+	if not is_mounted or is_mounting or is_teleporting:
+		return
+	is_mounting = true
+	var horse := mounted_horse
+	if horse != null and is_instance_valid(horse):
+		if horse is CollisionObject3D:
+			var horse_obj := horse as CollisionObject3D
+			remove_collision_exception_with(horse_obj)
+			if spring_arm != null:
+				spring_arm.remove_excluded_object(horse_obj.get_rid())
+		if horse.has_method("set_mounted"):
+			horse.set_mounted(false, null)
+		global_position = _find_safe_dismount_position(horse)
+
+	mounted_horse = null
+	is_mounted = false
+	collision_mask &= ~LAYER_MOUNT_BLOCKER
+
+	if _mount_tween != null and _mount_tween.is_valid():
+		_mount_tween.kill()
+	_mount_tween = create_tween()
+	_mount_tween.set_trans(Tween.TRANS_CUBIC)
+	_mount_tween.set_ease(Tween.EASE_OUT)
+	if model_pivot != null:
+		var apex_y := model_pivot.position.y + 0.25
+		_mount_tween.tween_property(model_pivot, "position:y", apex_y, 0.12)
+		_mount_tween.tween_property(model_pivot, "position:y", _base_model_pivot_y, 0.16)
+	_mount_tween.finished.connect(func() -> void:
+		is_mounting = false
+		_refresh_active_interactable(true)
+	)

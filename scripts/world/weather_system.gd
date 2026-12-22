@@ -1,0 +1,531 @@
+class_name WeatherSystem
+extends Node3D
+## Dynamic weather & unified wind controller for the clearing, trees, bushes, foliage, and lagoon.
+## Cycles smoothly between Sunny Breeze, Windy Overcast, Light Rain, and Thunderstorm.
+## Press [V] during gameplay to cycle weather immediately.
+
+signal weather_changed(state_name: String, state_index: int)
+
+enum WeatherState {
+	CLEAR_BREEZE = 0,
+	WINDY_OVERCAST = 1,
+	LIGHT_RAIN = 2,
+	STORM = 3,
+}
+
+const WIND_CUTOUT_SHADER: Shader = preload("res://assets/shaders/cabin_roof_cutout.gdshader")
+const RAIN_AUDIO_STREAM: AudioStream = preload("res://assets/audio/ambient_rain.wav")
+const THUNDER_AUDIO_STREAM: AudioStream = preload("res://assets/audio/ambient_thunder.wav")
+
+const PRESETS: Array[Dictionary] = [
+	{
+		"name": "Sunny Breeze",
+		"duration_min": 65.0,
+		"duration_max": 95.0,
+		"sun_energy": 1.12,
+		"sun_color": Color(1.0, 0.88, 0.72),
+		"sky_top": Color(0.14, 0.30, 0.58),
+		"sky_horizon": Color(0.72, 0.68, 0.60),
+		"fog_begin": 16.0,
+		"fog_end": 54.0,
+		"fog_density": 0.86,
+		"fog_color": Color(0.48, 0.56, 0.60),
+		"wind_strength": 0.38,
+		"wind_speed": 1.30,
+		"rain": 0.0,
+		"rain_db": -60.0,
+		"wind_db": -10.0,
+		"bird_db": -10.0,
+		"leaf_ratio": 0.25,
+	},
+	{
+		"name": "Windy Overcast",
+		"duration_min": 50.0,
+		"duration_max": 75.0,
+		"sun_energy": 0.72,
+		"sun_color": Color(0.84, 0.88, 0.94),
+		"sky_top": Color(0.21, 0.27, 0.35),
+		"sky_horizon": Color(0.56, 0.60, 0.63),
+		"fog_begin": 13.0,
+		"fog_end": 44.0,
+		"fog_density": 0.90,
+		"fog_color": Color(0.44, 0.49, 0.53),
+		"wind_strength": 0.88,
+		"wind_speed": 2.05,
+		"rain": 0.0,
+		"rain_db": -60.0,
+		"wind_db": -5.5,
+		"bird_db": -16.0,
+		"leaf_ratio": 0.95,
+	},
+	{
+		"name": "Light Rain",
+		"duration_min": 50.0,
+		"duration_max": 75.0,
+		"sun_energy": 0.52,
+		"sun_color": Color(0.74, 0.80, 0.88),
+		"sky_top": Color(0.16, 0.21, 0.28),
+		"sky_horizon": Color(0.44, 0.48, 0.52),
+		"fog_begin": 11.0,
+		"fog_end": 38.0,
+		"fog_density": 0.93,
+		"fog_color": Color(0.36, 0.41, 0.46),
+		"wind_strength": 0.68,
+		"wind_speed": 1.75,
+		"rain": 0.62,
+		"rain_db": -11.0,
+		"wind_db": -7.0,
+		"bird_db": -28.0,
+		"leaf_ratio": 0.55,
+	},
+	{
+		"name": "Thunderstorm",
+		"duration_min": 40.0,
+		"duration_max": 60.0,
+		"sun_energy": 0.34,
+		"sun_color": Color(0.62, 0.70, 0.84),
+		"sky_top": Color(0.09, 0.13, 0.19),
+		"sky_horizon": Color(0.28, 0.32, 0.38),
+		"fog_begin": 9.0,
+		"fog_end": 32.0,
+		"fog_density": 0.96,
+		"fog_color": Color(0.24, 0.28, 0.34),
+		"wind_strength": 1.28,
+		"wind_speed": 2.65,
+		"rain": 1.0,
+		"rain_db": -5.0,
+		"wind_db": -3.0,
+		"bird_db": -42.0,
+		"leaf_ratio": 1.0,
+	},
+]
+
+@export var auto_cycle: bool = true
+@export var start_state: WeatherState = WeatherState.CLEAR_BREEZE
+@export var transition_speed: float = 0.14
+
+var current_state: int = WeatherState.CLEAR_BREEZE
+var current_wind_dir: Vector2 = Vector2(0.82, 0.57).normalized()
+var current_wind_strength: float = 0.38
+var current_wind_speed: float = 1.30
+var current_rain: float = 0.0
+
+var _target_speed: float = 0.14
+var _state_timer: float = 75.0
+var _time_acc: float = 0.0
+var _lightning_timer: float = 9.0
+var _lightning_flash: float = 0.0
+var _thunder_delay: float = -1.0
+
+var _cur_sun_energy: float = 1.12
+var _cur_sun_color: Color = Color(1.0, 0.88, 0.72)
+var _cur_sky_top: Color = Color(0.14, 0.30, 0.58)
+var _cur_sky_horizon: Color = Color(0.72, 0.68, 0.60)
+var _cur_fog_begin: float = 16.0
+var _cur_fog_end: float = 54.0
+var _cur_fog_density: float = 0.86
+var _cur_fog_color: Color = Color(0.48, 0.56, 0.60)
+var _cur_rain_db: float = -60.0
+var _cur_wind_db: float = -10.0
+var _cur_bird_db: float = -10.0
+var _cur_leaf_ratio: float = 0.25
+
+var _rng := RandomNumberGenerator.new()
+var _sun: DirectionalLight3D = null
+var _env: Environment = null
+var _sky_mat: ProceduralSkyMaterial = null
+var _wind_audio: AudioStreamPlayer = null
+var _birds_audio: AudioStreamPlayer = null
+var _rain_audio: AudioStreamPlayer = null
+var _thunder_audio: AudioStreamPlayer = null
+var _weather_label: Label = null
+var _player: Node3D = null
+var _class_selector: Control = null
+
+var _wind_materials: Array[ShaderMaterial] = []
+var _shared_convert_cache: Dictionary = {}
+var _rain_particles: GPUParticles3D = null
+var _rain_process: ParticleProcessMaterial = null
+var _leaf_particles: GPUParticles3D = null
+var _leaf_process: ParticleProcessMaterial = null
+var _indoor_muffle: float = 0.0
+
+
+func _ready() -> void:
+	_rng.randomize()
+	current_state = int(start_state)
+	_build_audio()
+	_build_particles()
+	call_deferred("_bind_scene_references")
+
+
+func _bind_scene_references() -> void:
+	var root := get_parent()
+	if root == null:
+		return
+
+	_sun = root.get_node_or_null("Sun") as DirectionalLight3D
+	var world_env := root.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if world_env != null and world_env.environment != null:
+		_env = world_env.environment
+		if _env.sky != null and _env.sky.sky_material is ProceduralSkyMaterial:
+			_sky_mat = _env.sky.sky_material as ProceduralSkyMaterial
+
+	_wind_audio = root.get_node_or_null("AmbientWind") as AudioStreamPlayer
+	_birds_audio = root.get_node_or_null("AmbientBirds") as AudioStreamPlayer
+	_weather_label = root.get_node_or_null("ControlsHUD/CombatPanel/VBoxContainer/WeatherLabel") as Label
+	_class_selector = root.get_node_or_null("ControlsHUD/ClassSelectorOverlay") as Control
+	_player = get_tree().get_first_node_in_group("player") as Node3D
+
+	_collect_wind_materials(root)
+	set_weather(current_state, true)
+
+
+func _collect_wind_materials(root: Node) -> void:
+	_wind_materials.clear()
+	_shared_convert_cache.clear()
+	var seen: Dictionary = {}
+
+	for node in get_tree().get_nodes_in_group("wind_responsive"):
+		if node.has_method("get_wind_materials"):
+			var list: Array = node.get_wind_materials()
+			for item in list:
+				if item is ShaderMaterial and not seen.has(item):
+					seen[item] = true
+					_wind_materials.append(item)
+
+	var env_node := root.get_node_or_null("Environment")
+	if env_node != null:
+		for child in env_node.get_children():
+			if child.name.begins_with("Bush_"):
+				_convert_subtree_to_wind(child, 0.14, 0.045, 0.85, seen)
+
+	var distant := root.get_node_or_null("DistantForest")
+	if distant != null:
+		for child in distant.get_children():
+			if child.name == "ForestFloor":
+				continue
+			var is_bush := child.name.begins_with("EdgeBush")
+			_convert_subtree_to_wind(
+				child,
+				0.14 if is_bush else 0.25,
+				0.045 if is_bush else 0.05,
+				0.90 if is_bush else 4.8,
+				seen
+			)
+
+
+func _convert_subtree_to_wind(node: Node, sway: float, flutter: float, height_scale: float, seen: Dictionary) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null and mi.material_override == null:
+			for surf_idx in mi.mesh.get_surface_count():
+				var active_mat := mi.get_active_material(surf_idx)
+				if not (active_mat is StandardMaterial3D):
+					continue
+				var std_mat := active_mat as StandardMaterial3D
+				if std_mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+					continue
+
+				var key := "%d_%s_%s" % [std_mat.get_instance_id(), str(sway), str(height_scale)]
+				var smat: ShaderMaterial
+				if _shared_convert_cache.has(key):
+					smat = _shared_convert_cache[key] as ShaderMaterial
+				else:
+					smat = _build_wind_material_from_std(std_mat, sway, flutter, height_scale)
+					_shared_convert_cache[key] = smat
+				mi.set_surface_override_material(surf_idx, smat)
+				if not seen.has(smat):
+					seen[smat] = true
+					_wind_materials.append(smat)
+
+	for child in node.get_children():
+		_convert_subtree_to_wind(child, sway, flutter, height_scale, seen)
+
+
+func _build_wind_material_from_std(sm: StandardMaterial3D, sway: float, flutter: float, height_scale: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = WIND_CUTOUT_SHADER
+	mat.set_shader_parameter("albedo_color", sm.albedo_color)
+	if sm.albedo_texture != null:
+		mat.set_shader_parameter("albedo_texture", sm.albedo_texture)
+	mat.set_shader_parameter("metallic", sm.metallic)
+	mat.set_shader_parameter("specular", sm.metallic_specular)
+	if sm.metallic_texture != null:
+		mat.set_shader_parameter("metallic_texture", sm.metallic_texture)
+	mat.set_shader_parameter("roughness", sm.roughness)
+	if sm.roughness_texture != null:
+		mat.set_shader_parameter("roughness_texture", sm.roughness_texture)
+	var has_normal := sm.normal_enabled and sm.normal_texture != null
+	mat.set_shader_parameter("use_normal_map", has_normal)
+	if sm.normal_texture != null:
+		mat.set_shader_parameter("normal_texture", sm.normal_texture)
+	mat.set_shader_parameter("normal_scale", sm.normal_scale)
+	mat.set_shader_parameter("uv1_scale", sm.uv1_scale)
+	mat.set_shader_parameter("uv1_offset", sm.uv1_offset)
+
+	var is_bark := sm.resource_name.to_lower().contains("bark")
+	mat.set_shader_parameter("wind_sway_amount", sway)
+	mat.set_shader_parameter("wind_leaf_flutter", 0.0 if is_bark else flutter)
+	mat.set_shader_parameter("wind_height_scale", height_scale)
+	return mat
+
+
+func _build_audio() -> void:
+	_rain_audio = AudioStreamPlayer.new()
+	_rain_audio.name = "RainAudio"
+	var rain_stream: AudioStream = RAIN_AUDIO_STREAM
+	if rain_stream is AudioStreamWAV:
+		var wav := rain_stream as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = int(wav.get_length() * wav.mix_rate)
+	_rain_audio.stream = RAIN_AUDIO_STREAM
+	_rain_audio.volume_db = -60.0
+	add_child(_rain_audio)
+	_rain_audio.finished.connect(func():
+		if current_rain > 0.02 and _rain_audio != null:
+			_rain_audio.play()
+	)
+
+	_thunder_audio = AudioStreamPlayer.new()
+	_thunder_audio.name = "ThunderAudio"
+	_thunder_audio.stream = THUNDER_AUDIO_STREAM
+	_thunder_audio.volume_db = -2.0
+	add_child(_thunder_audio)
+
+
+func _build_particles() -> void:
+	# Elongated translucent rain streak mesh
+	var rain_quad := QuadMesh.new()
+	rain_quad.size = Vector2(0.022, 0.52)
+	var rain_mat := StandardMaterial3D.new()
+	rain_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rain_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rain_mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	rain_mat.albedo_color = Color(0.76, 0.85, 0.96, 0.44)
+	rain_quad.material = rain_mat
+
+	_rain_process = ParticleProcessMaterial.new()
+	_rain_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	_rain_process.emission_box_extents = Vector3(13.0, 0.5, 13.0)
+	_rain_process.direction = Vector3(0.18, -1.0, 0.12)
+	_rain_process.spread = 4.0
+	_rain_process.initial_velocity_min = 14.0
+	_rain_process.initial_velocity_max = 18.0
+	_rain_process.gravity = Vector3(0.0, -9.8, 0.0)
+	_rain_process.scale_min = 0.85
+	_rain_process.scale_max = 1.25
+	_rain_process.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
+
+	_rain_particles = GPUParticles3D.new()
+	_rain_particles.name = "RainParticles"
+	_rain_particles.amount = 1400
+	_rain_particles.lifetime = 0.92
+	_rain_particles.preprocess = 0.4
+	_rain_particles.collision_base_size = 0.08
+	_rain_particles.visibility_aabb = AABB(Vector3(-18.0, -14.0, -18.0), Vector3(36.0, 18.0, 36.0))
+	_rain_particles.process_material = _rain_process
+	_rain_particles.draw_pass_1 = rain_quad
+	_rain_particles.emitting = false
+	_rain_particles.position = Vector3(0.0, 12.0, 0.0)
+	add_child(_rain_particles)
+
+	# Tumbling wind-blown woodland leaves
+	var leaf_quad := QuadMesh.new()
+	leaf_quad.size = Vector2(0.11, 0.07)
+	var leaf_mat := StandardMaterial3D.new()
+	leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	leaf_mat.vertex_color_use_as_albedo = true
+	leaf_mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+	leaf_mat.roughness = 0.72
+	leaf_quad.material = leaf_mat
+
+	_leaf_process = ParticleProcessMaterial.new()
+	_leaf_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	_leaf_process.emission_box_extents = Vector3(17.0, 3.0, 17.0)
+	_leaf_process.direction = Vector3(0.82, -0.25, 0.57)
+	_leaf_process.spread = 28.0
+	_leaf_process.initial_velocity_min = 1.2
+	_leaf_process.initial_velocity_max = 2.8
+	_leaf_process.gravity = Vector3(0.0, -0.85, 0.0)
+	_leaf_process.angular_velocity_min = -180.0
+	_leaf_process.angular_velocity_max = 180.0
+	_leaf_process.turbulence_enabled = true
+	_leaf_process.turbulence_noise_strength = 1.4
+	_leaf_process.turbulence_noise_scale = 2.2
+	_leaf_process.color = Color(0.46, 0.54, 0.20, 1.0)
+	_leaf_process.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
+
+	_leaf_particles = GPUParticles3D.new()
+	_leaf_particles.name = "WindLeavesParticles"
+	_leaf_particles.amount = 90
+	_leaf_particles.lifetime = 5.5
+	_leaf_particles.amount_ratio = 0.25
+	_leaf_particles.collision_base_size = 0.08
+	_leaf_particles.visibility_aabb = AABB(Vector3(-24.0, -8.0, -24.0), Vector3(48.0, 16.0, 48.0))
+	_leaf_particles.process_material = _leaf_process
+	_leaf_particles.draw_pass_1 = leaf_quad
+	_leaf_particles.position = Vector3(0.0, 4.5, 0.0)
+	add_child(_leaf_particles)
+
+
+func get_wind_material_count() -> int:
+	return _wind_materials.size()
+
+
+func get_weather_name() -> String:
+	return String(PRESETS[current_state]["name"])
+
+
+func set_weather(state_index: int, immediate: bool = false) -> void:
+	current_state = wrapi(state_index, 0, PRESETS.size())
+	var p: Dictionary = PRESETS[current_state]
+	_state_timer = _rng.randf_range(float(p["duration_min"]), float(p["duration_max"]))
+	_target_speed = transition_speed if not immediate else 10.0
+
+	if immediate:
+		_cur_sun_energy = float(p["sun_energy"])
+		_cur_sun_color = p["sun_color"]
+		_cur_sky_top = p["sky_top"]
+		_cur_sky_horizon = p["sky_horizon"]
+		_cur_fog_begin = float(p["fog_begin"])
+		_cur_fog_end = float(p["fog_end"])
+		_cur_fog_density = float(p["fog_density"])
+		_cur_fog_color = p["fog_color"]
+		current_wind_strength = float(p["wind_strength"])
+		current_wind_speed = float(p["wind_speed"])
+		current_rain = float(p["rain"])
+		_cur_rain_db = float(p["rain_db"])
+		_cur_wind_db = float(p["wind_db"])
+		_cur_bird_db = float(p["bird_db"])
+		_cur_leaf_ratio = float(p["leaf_ratio"])
+		_apply_all(0.0)
+
+	if _weather_label != null:
+		_weather_label.text = "Weather: %s" % String(p["name"])
+	if current_state == WeatherState.STORM:
+		_lightning_timer = _rng.randf_range(4.5, 11.0)
+	weather_changed.emit(String(p["name"]), current_state)
+
+
+func cycle_weather() -> void:
+	set_weather(current_state + 1, false)
+	_target_speed = 0.45
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
+		if _class_selector != null and _class_selector.visible:
+			return
+		cycle_weather()
+
+
+func _process(delta: float) -> void:
+	_time_acc += delta
+	if auto_cycle:
+		_state_timer -= delta
+		if _state_timer <= 0.0:
+			var next_idx: int = (current_state + _rng.randi_range(1, PRESETS.size() - 1)) % PRESETS.size()
+			set_weather(next_idx, false)
+
+	var p: Dictionary = PRESETS[current_state]
+	var k: float = clampf(_target_speed * delta, 0.0, 1.0)
+
+	_cur_sun_energy = lerpf(_cur_sun_energy, float(p["sun_energy"]), k)
+	_cur_sun_color = _cur_sun_color.lerp(p["sun_color"], k)
+	_cur_sky_top = _cur_sky_top.lerp(p["sky_top"], k)
+	_cur_sky_horizon = _cur_sky_horizon.lerp(p["sky_horizon"], k)
+	_cur_fog_begin = lerpf(_cur_fog_begin, float(p["fog_begin"]), k)
+	_cur_fog_end = lerpf(_cur_fog_end, float(p["fog_end"]), k)
+	_cur_fog_density = lerpf(_cur_fog_density, float(p["fog_density"]), k)
+	_cur_fog_color = _cur_fog_color.lerp(p["fog_color"], k)
+	current_wind_strength = lerpf(current_wind_strength, float(p["wind_strength"]), k)
+	current_wind_speed = lerpf(current_wind_speed, float(p["wind_speed"]), k)
+	current_rain = lerpf(current_rain, float(p["rain"]), k)
+	_cur_rain_db = lerpf(_cur_rain_db, float(p["rain_db"]), k)
+	_cur_wind_db = lerpf(_cur_wind_db, float(p["wind_db"]), k)
+	_cur_bird_db = lerpf(_cur_bird_db, float(p["bird_db"]), k)
+	_cur_leaf_ratio = lerpf(_cur_leaf_ratio, float(p["leaf_ratio"]), k)
+
+	# Lightning & delayed rolling thunder during Thunderstorm
+	if current_state == WeatherState.STORM and current_rain > 0.55:
+		_lightning_timer -= delta
+		if _lightning_timer <= 0.0:
+			_lightning_flash = 1.0
+			_thunder_delay = _rng.randf_range(0.45, 1.25)
+			_lightning_timer = _rng.randf_range(6.5, 15.0)
+	if _lightning_flash > 0.0:
+		_lightning_flash = maxf(0.0, _lightning_flash - delta * 3.8)
+	if _thunder_delay >= 0.0:
+		_thunder_delay -= delta
+		if _thunder_delay < 0.0 and _thunder_audio != null:
+			_thunder_audio.pitch_scale = _rng.randf_range(0.88, 1.12)
+			_thunder_audio.play()
+
+	_apply_all(delta)
+
+
+func _apply_all(delta: float) -> void:
+	# Organic drifting wind heading + gust modulation
+	var heading: float = 0.60 + sin(_time_acc * 0.09) * 0.35 + cos(_time_acc * 0.04) * 0.18
+	current_wind_dir = Vector2(cos(heading), sin(heading)).normalized()
+	var gust_mod: float = 1.0 + sin(_time_acc * 0.55) * 0.16 + sin(_time_acc * 1.27) * 0.09
+	var live_wind_strength: float = current_wind_strength * gust_mod
+
+	if _sun != null:
+		_sun.light_energy = _cur_sun_energy + _lightning_flash * 1.85
+		_sun.light_color = _cur_sun_color.lerp(Color(0.86, 0.93, 1.0), _lightning_flash * 0.85)
+	if _sky_mat != null:
+		_sky_mat.sky_top_color = _cur_sky_top.lerp(Color(0.55, 0.64, 0.78), _lightning_flash * 0.55)
+		_sky_mat.sky_horizon_color = _cur_sky_horizon.lerp(Color(0.76, 0.84, 0.94), _lightning_flash * 0.55)
+	if _env != null:
+		_env.fog_depth_begin = _cur_fog_begin
+		_env.fog_depth_end = _cur_fog_end
+		_env.fog_density = _cur_fog_density
+		_env.fog_light_color = _cur_fog_color
+
+	for mat in _wind_materials:
+		if mat == null or not is_instance_valid(mat):
+			continue
+		mat.set_shader_parameter("wind_direction", current_wind_dir)
+		mat.set_shader_parameter("wind_strength", live_wind_strength)
+		mat.set_shader_parameter("wind_speed", current_wind_speed)
+		if mat.shader != null and mat.shader.resource_path.ends_with("lagoon_water.gdshader"):
+			mat.set_shader_parameter("rain_intensity", current_rain)
+
+	if _rain_particles != null and _rain_process != null:
+		if _player != null and is_instance_valid(_player):
+			_rain_particles.global_position = Vector3(_player.global_position.x, 12.0, _player.global_position.z)
+		var is_raining := current_rain > 0.03
+		_rain_particles.emitting = is_raining
+		if is_raining:
+			_rain_particles.amount_ratio = clampf(current_rain, 0.12, 1.0)
+			var slant := current_wind_dir * live_wind_strength * 0.32
+			_rain_process.direction = Vector3(slant.x, -1.0, slant.y).normalized()
+
+	if _leaf_particles != null and _leaf_process != null:
+		_leaf_particles.amount_ratio = clampf(_cur_leaf_ratio, 0.12, 1.0)
+		_leaf_process.direction = Vector3(current_wind_dir.x, -0.22, current_wind_dir.y).normalized()
+		_leaf_process.initial_velocity_min = 0.8 + live_wind_strength * 1.4
+		_leaf_process.initial_velocity_max = 1.8 + live_wind_strength * 2.8
+
+	var player_inside := false
+	for building in get_tree().get_nodes_in_group("building_interiors"):
+		if building != null and building.get("is_player_inside") == true:
+			player_inside = true
+			break
+	_indoor_muffle = move_toward(_indoor_muffle, 1.0 if player_inside else 0.0, delta * 3.5)
+
+	if _wind_audio != null:
+		_wind_audio.volume_db = _cur_wind_db - 5.0 * _indoor_muffle
+	if _birds_audio != null and _birds_audio.get("base_volume_db") != null:
+		_birds_audio.set("base_volume_db", _cur_bird_db)
+	if _rain_audio != null:
+		if current_rain > 0.02:
+			_rain_audio.volume_db = _cur_rain_db - 7.0 * _indoor_muffle
+			if not _rain_audio.playing:
+				_rain_audio.play()
+		else:
+			if _rain_audio.playing:
+				_rain_audio.stop()

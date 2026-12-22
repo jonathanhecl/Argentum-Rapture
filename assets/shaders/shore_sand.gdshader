@@ -5,10 +5,10 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D roughness_tex : filter_linear_mipmap, repeat_enable;
 
-uniform float uv_scale : hint_range(0.05, 2.0) = 0.38;
-uniform float normal_strength : hint_range(0.0, 2.0) = 0.85;
+uniform float uv_scale : hint_range(0.05, 2.0) = 0.34;
+uniform float normal_strength : hint_range(0.0, 2.0) = 0.72;
 uniform vec4 dry_tint : source_color = vec4(1.0, 0.97, 0.90, 1.0);
-uniform vec4 wet_tint : source_color = vec4(0.46, 0.40, 0.32, 1.0);
+uniform vec4 wet_tint : source_color = vec4(0.42, 0.36, 0.29, 1.0);
 
 varying vec3 v_world_pos;
 
@@ -17,13 +17,23 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 wuv = v_world_pos.xz * uv_scale;
-	vec3 alb = texture(albedo_tex, wuv).rgb * dry_tint.rgb;
-	vec3 nrm = texture(normal_tex, wuv).rgb;
-	float rgh = texture(roughness_tex, wuv).r;
+	vec2 wuv_micro = v_world_pos.xz * uv_scale;
+	vec2 wuv_macro = v_world_pos.xz * (uv_scale * 0.27) + vec2(3.7, -1.9);
 
-	// Subtle large-scale tonal variation to eliminate visible tiling
-	float macro = sin(v_world_pos.x * 0.27 + v_world_pos.z * 0.19) * 0.5 + 0.5;
+	vec3 alb_micro = texture(albedo_tex, wuv_micro).rgb;
+	vec3 alb_macro = texture(albedo_tex, wuv_macro).rgb;
+	vec3 alb = mix(alb_micro, alb_macro, 0.34) * dry_tint.rgb;
+
+	vec3 nrm_micro = texture(normal_tex, wuv_micro).rgb;
+	vec3 nrm_macro = texture(normal_tex, wuv_macro).rgb;
+	vec3 nrm = mix(nrm_micro, nrm_macro, 0.25);
+
+	float rgh_micro = texture(roughness_tex, wuv_micro).r;
+	float rgh_macro = texture(roughness_tex, wuv_macro).r;
+	float rgh = mix(rgh_micro, rgh_macro, 0.30);
+
+	// Subtle large-scale tonal variation matching shore_seabed.gdshader
+	float macro = sin(v_world_pos.x * 0.23 + v_world_pos.z * 0.17) * 0.5 + 0.5;
 	alb *= mix(0.92, 1.06, macro);
 
 	// COLOR.r = grass-to-sand blend alpha, COLOR.g = shoreline wetness mask
@@ -33,8 +43,9 @@ void fragment() {
 
 	ALBEDO = mix(alb, alb * wet_tint.rgb, wetness);
 	NORMAL_MAP = nrm;
-	NORMAL_MAP_DEPTH = mix(normal_strength, normal_strength * 0.45, wetness);
-	ROUGHNESS = mix(rgh, 0.16, wetness);
+	NORMAL_MAP_DEPTH = mix(normal_strength, normal_strength * 0.42, wetness);
+	ROUGHNESS = mix(rgh, 0.14, wetness);
 	SPECULAR = mix(0.28, 0.68, wetness);
+	METALLIC = 0.0;
 	ALPHA = sand_alpha;
 }

@@ -1,0 +1,93 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/horse.gd" id="1_script"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(0.76, 1.58, 2.18)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_interact"]
+radius = 2.6
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_coat"]
+albedo_color = Color(0.36, 0.21, 0.12, 1)
+roughness = 0.78
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_saddle"]
+albedo_color = Color(0.18, 0.11, 0.07, 1)
+roughness = 0.65
+
+[sub_resource type="BoxMesh" id="BoxMesh_torso"]
+material = SubResource("StandardMaterial3D_coat")
+size = Vector3(0.62, 0.62, 1.55)
+
+[sub_resource type="BoxMesh" id="BoxMesh_neck"]
+material = SubResource("StandardMaterial3D_coat")
+size = Vector3(0.34, 0.68, 0.36)
+
+[sub_resource type="BoxMesh" id="BoxMesh_head"]
+material = SubResource("StandardMaterial3D_coat")
+size = Vector3(0.28, 0.28, 0.56)
+
+[sub_resource type="BoxMesh" id="BoxMesh_leg"]
+material = SubResource("StandardMaterial3D_coat")
+size = Vector3(0.15, 0.72, 0.15)
+
+[sub_resource type="BoxMesh" id="BoxMesh_saddle"]
+material = SubResource("StandardMaterial3D_saddle")
+size = Vector3(0.68, 0.14, 0.58)
+
+[node name="Horse" type="StaticBody3D" groups=["horses"]]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("1_script")
+
+[node name="BodyCollider" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.79, -0.05)
+shape = SubResource("BoxShape3D_body")
+
+[node name="ModelPivot" type="Node3D" parent="."]
+
+[node name="PlaceholderVisual" type="Node3D" parent="ModelPivot"]
+
+[node name="Torso" type="MeshInstance3D" parent="ModelPivot/PlaceholderVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 0)
+mesh = SubResource("BoxMesh_torso")
+
+[node name="Neck" type="MeshInstance3D" parent="ModelPivot/PlaceholderVisual"]
+transform = Transform3D(1, 0, 0, 0, 0.866025, -0.5, 0, 0.5, 0.866025, 0, 1.38, -0.74)
+mesh = SubResource("BoxMesh_neck")
+
+[node name="Head" type="MeshInstance3D" parent="ModelPivot/PlaceholderVisual"]
+transform = Transform3D(1, 0, 0, 0, 0.965926, 0.258819, 0, -0.258819, 0.965926, 0, 1.62, -1.04)
+mesh = SubResource("BoxMesh_head")
+
+[node name="Saddle" type="MeshInstance3D" parent="ModelPivot/PlaceholderVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.34, 0.04)
+mesh = SubResource("BoxMesh_saddle")
+
+[node name="LegFL" type="MeshInstance3D" parent="ModelPivot/PlaceholderVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.22, 0.36, -0.58)
+mesh = SubResource("BoxMesh_leg")
+
+[node name="LegFR" type="MeshInstance3D" parent="ModelPivot/PlaceholderVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.22, 0.36, -0.58)
+mesh = SubResource("BoxMesh_leg")
+
+[node name="LegBL" type="MeshInstance3D" parent="ModelPivot/PlaceholderVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.22, 0.36, 0.58)
+mesh = SubResource("BoxMesh_leg")
+
+[node name="LegBR" type="MeshInstance3D" parent="ModelPivot/PlaceholderVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.22, 0.36, 0.58)
+mesh = SubResource("BoxMesh_leg")
+
+[node name="SaddleAnchor" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.578, 0)
+
+[node name="InteractArea" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 2
+
+[node name="InteractShape" type="CollisionShape3D" parent="InteractArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("SphereShape3D_interact")

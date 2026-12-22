@@ -30,6 +30,8 @@
 [ext_resource type="Script" path="res://scripts/class_selector.gd" id="27_class_selector"]
 [ext_resource type="PackedScene" path="res://scenes/assets/lagoon_shore.tscn" id="28_lagoon_shore"]
 [ext_resource type="Script" path="res://scripts/world/foliage_scatter.gd" id="29_foliage_scatter"]
+[ext_resource type="PackedScene" path="res://scenes/assets/horse.tscn" id="30_horse"]
+[ext_resource type="Script" path="res://scripts/world/weather_system.gd" id="30_weather_system"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_day"]
 sky_top_color = Color(0.14, 0.3, 0.58, 1)
@@ -221,7 +223,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 2, 0)
 shape = SubResource("BoxShape3D_wall_x")
 
 [node name="WallEast" type="CollisionShape3D" parent="WorldBounds" unique_id=1668476639]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 2, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.8, 2, 0)
 shape = SubResource("BoxShape3D_wall_x")
 
 [node name="Environment" type="Node3D" parent="." unique_id=1153636518]
@@ -381,6 +383,9 @@ time_offset = 4.7
 [node name="Player" parent="." unique_id=338008267 instance=ExtResource("9_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 10.6)
 
+[node name="Horse" parent="." instance=ExtResource("30_horse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.4, 0, 9.2)
+
 [node name="ShowcaseLoot" type="Node3D" parent="."]
 
 [node name="HunterOutfitLoot" parent="ShowcaseLoot" instance=ExtResource("24_armor_loot")]
@@ -422,7 +427,7 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
 [node name="Label" type="Label" parent="ControlsHUD/PanelContainer" unique_id=491340414]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
-text = "WASD: Move | Shift: Run | Space: Jump | LMB: Melee / Bow Bash | RMB: Block / Bow / Orb | E: Equip | C: Class | R: Meditate"
+text = "WASD: Move | Shift: Run | Space: Jump | LMB: Melee / Bow Bash | RMB: Block / Bow / Orb | E: Equip | C: Class | R: Meditate | V: Weather"
 clip_text = true
 
 [node name="InteractPrompt" type="PanelContainer" parent="ControlsHUD" unique_id=1785042964]
@@ -472,7 +477,7 @@ anchor_right = 1.0
 offset_left = -250.0
 offset_top = 16.0
 offset_right = -16.0
-offset_bottom = 222.0
+offset_bottom = 246.0
 grow_horizontal = 0
 theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
 script = ExtResource("15_combat_hud")
@@ -530,6 +535,12 @@ layout_mode = 2
 theme_override_styles/background = SubResource("StyleBoxFlat_hp_bg")
 theme_override_styles/fill = SubResource("StyleBoxFlat_focus_fill")
 show_percentage = false
+
+[node name="WeatherLabel" type="Label" parent="ControlsHUD/CombatPanel/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.90, 0.98, 1)
+theme_override_font_sizes/font_size = 13
+text = "Weather: Sunny Breeze"
 
 [node name="DamageFlash" type="ColorRect" parent="ControlsHUD" unique_id=996165159]
 anchors_preset = 15
@@ -681,3 +692,6 @@ script = ExtResource("12_ambient_script")
 [node name="PigeonFlockManager" type="Node3D" parent="."]
 script = ExtResource("20_pigeon_flock")
 flock_size = 10
+
+[node name="WeatherSystem" type="Node3D" parent="."]
+script = ExtResource("30_weather_system")

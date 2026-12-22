@@ -80,42 +80,42 @@ def save_l(arr: np.ndarray, filename: str) -> None:
 
 
 def generate_water_normals() -> None:
-    # Layer A: broader wind swells + medium cross-chop
+    # Layer A: smooth rolling wind swells
     h_a = periodic_fbm(
         SIZE,
-        [(5, 1.0), (10, 0.72), (18, 0.45), (34, 0.25), (62, 0.12), (110, 0.05)],
+        [(3, 1.0), (6, 0.72), (12, 0.40), (22, 0.16), (36, 0.05)],
         seed=901,
     )
-    warp_a = periodic_fbm(SIZE, [(3, 1.0), (7, 0.5)], seed=902) - 0.5
-    rip_a = periodic_directional_ripples(SIZE, 4, 3, warp_a, 3.2, seed=903)
+    warp_a = periodic_fbm(SIZE, [(2, 1.0), (5, 0.45)], seed=902) - 0.5
+    rip_a = periodic_directional_ripples(SIZE, 3, 2, warp_a, 3.6, seed=903)
     water_a = np.clip(h_a * 0.72 + rip_a * 0.28, 0.0, 1.0)
-    save_rgb(height_to_normal(water_a, strength=18.0), "water_normal_a.png")
+    save_rgb(height_to_normal(water_a, strength=8.5), "water_normal_a.png")
 
-    # Layer B: finer capillary ripples & diagonal cross waves
+    # Layer B: fluid cross-ripples
     h_b = periodic_fbm(
         SIZE,
-        [(7, 0.9), (14, 0.78), (26, 0.52), (48, 0.28), (88, 0.15), (140, 0.07)],
+        [(5, 0.90), (10, 0.65), (19, 0.34), (34, 0.13), (56, 0.04)],
         seed=911,
     )
-    warp_b = periodic_fbm(SIZE, [(4, 1.0), (9, 0.45)], seed=912) - 0.5
-    rip_b = periodic_directional_ripples(SIZE, -5, 4, warp_b, 2.8, seed=913)
+    warp_b = periodic_fbm(SIZE, [(3, 1.0), (7, 0.45)], seed=912) - 0.5
+    rip_b = periodic_directional_ripples(SIZE, -4, 3, warp_b, 3.2, seed=913)
     water_b = np.clip(h_b * 0.68 + rip_b * 0.32, 0.0, 1.0)
-    save_rgb(height_to_normal(water_b, strength=16.0), "water_normal_b.png")
+    save_rgb(height_to_normal(water_b, strength=7.0), "water_normal_b.png")
 
 
 def generate_shore_sand() -> None:
     rng = np.random.default_rng(950)
-    # Soft macro undulations + subtle wind/water ripples
+    # Soft macro undulations + subtle organic wind/water ripples
     macro = periodic_fbm(SIZE, [(3, 1.0), (6, 0.55), (12, 0.28)], seed=951)
     warp = periodic_fbm(SIZE, [(2, 1.0), (5, 0.45)], seed=952) - 0.5
-    ripples = periodic_directional_ripples(SIZE, 10, 2, warp, 2.2, seed=953)
+    ripples = periodic_directional_ripples(SIZE, 5, 2, warp, 3.8, seed=953)
     # Micro-granular quartz sand
     grain = rng.normal(0.5, 0.16, (SIZE, SIZE)).astype(np.float32)
     grain = np.clip(grain, 0.0, 1.0)
     fine_clump = periodic_fbm(SIZE, [(42, 0.6), (96, 0.45), (180, 0.35)], seed=954)
 
-    height = np.clip(macro * 0.32 + ripples * 0.34 + fine_clump * 0.20 + grain * 0.14, 0.0, 1.0)
-    save_rgb(height_to_normal(height, strength=9.5), "shore_sand_normal.png")
+    height = np.clip(macro * 0.44 + ripples * 0.14 + fine_clump * 0.26 + grain * 0.16, 0.0, 1.0)
+    save_rgb(height_to_normal(height, strength=7.0), "shore_sand_normal.png")
 
     # Warm natural lakeshore golden-tan sand albedo
     base_dark = np.array([0.60, 0.50, 0.36], dtype=np.float32)

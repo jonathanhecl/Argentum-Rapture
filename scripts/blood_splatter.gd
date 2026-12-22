@@ -9,9 +9,12 @@ const POOL_FADE_SEC: float = 2.5
 
 func _ready() -> void:
 	add_to_group("blood_fx")
-	_particles.emitting = true
-	var timer: SceneTreeTimer = get_tree().create_timer(1.25)
-	timer.timeout.connect(queue_free)
+	if _particles != null:
+		_particles.emitting = true
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		var timer: SceneTreeTimer = tree.create_timer(1.25)
+		timer.timeout.connect(queue_free)
 
 
 func emit_burst(hit_dir: Vector3, heavy: bool = false, spawn_pool: bool = false) -> void:
@@ -20,7 +23,8 @@ func emit_burst(hit_dir: Vector3, heavy: bool = false, spawn_pool: bool = false)
 		dir_xz = Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
 	dir_xz = dir_xz.normalized()
 
-	var launch: Vector3 = (dir_xz * 0.85 + Vector3.UP * 0.55).normalized()
+	var y_bias: float = clampf(0.55 + hit_dir.y * 0.45, -0.35, 0.90)
+	var launch: Vector3 = (dir_xz * 0.85 + Vector3.UP * y_bias).normalized()
 	_particles.direction = launch
 	_particles.amount = 34 if heavy else 20
 	_particles.initial_velocity_min = 2.2 if heavy else 1.7
@@ -35,18 +39,20 @@ func emit_burst(hit_dir: Vector3, heavy: bool = false, spawn_pool: bool = false)
 
 func _spawn_ground_pool() -> void:
 	var host: Node = get_parent()
-	if host == null:
+	var tree: SceneTree = get_tree()
+	var world: World3D = get_world_3d()
+	if host == null or tree == null:
 		return
 
 	# Evict oldest pools beyond cap so long sessions stay clean
-	var existing: Array[Node] = get_tree().get_nodes_in_group("blood_pools")
+	var existing: Array[Node] = tree.get_nodes_in_group("blood_pools")
 	var overflow: int = existing.size() - (MAX_POOLS - 1)
 	for i in range(max(0, overflow)):
 		if is_instance_valid(existing[i]):
 			existing[i].queue_free()
 
 	var floor_pos: Vector3 = Vector3(global_position.x, 0.014, global_position.z)
-	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var space_state: PhysicsDirectSpaceState3D = world.direct_space_state if world != null else null
 	if space_state != null:
 		var ray_from: Vector3 = Vector3(global_position.x, global_position.y + 1.2, global_position.z)
 		var ray_to: Vector3 = Vector3(global_position.x, -1.0, global_position.z)

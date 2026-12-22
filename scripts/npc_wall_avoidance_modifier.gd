@@ -89,6 +89,15 @@ func _process_modification_with_delta(delta: float) -> void:
 		return
 
 	var exclude: Array[RID] = [_owner_body.get_rid()]
+	var tree: SceneTree = skel.get_tree()
+	if tree != null:
+		var player := tree.get_first_node_in_group("player")
+		if player != null and player.get("is_mounted") == true:
+			var mount: Variant = player.get("mounted_horse")
+			if mount is CollisionObject3D and is_instance_valid(mount):
+				var mrid: RID = (mount as CollisionObject3D).get_rid()
+				if mrid.is_valid() and not exclude.has(mrid):
+					exclude.append(mrid)
 	var skel_xform: Transform3D = skel.global_transform
 	var chest_world: Vector3 = skel_xform * skel.get_bone_global_pose(_chest_idx).origin
 

@@ -18,6 +18,11 @@ const BLOOD_SCENE: PackedScene = preload("res://scenes/effects/blood_splatter.ts
 const APOCALIPSIS_SCENE: PackedScene = preload("res://scenes/effects/apocalipsis_vfx.tscn")
 const WALL_AVOIDANCE_SCRIPT := preload("res://scripts/npc_wall_avoidance_modifier.gd")
 const ENEMY_PROJECTILE_SCRIPT := preload("res://scripts/enemy_projectile.gd")
+const HIT_RIG_SCRIPT := preload("res://scripts/hit_rig.gd")
+const RAGDOLL_DEATH_SCRIPT := preload("res://scripts/ragdoll_death.gd")
+const DAMAGE_NUMBER_SCRIPT := preload("res://scripts/damage_number.gd")
+const IMPACT_FEEDBACK_SCRIPT := preload("res://scripts/impact_feedback.gd")
+const CRIT_AUDIO_SCRIPT := preload("res://scripts/crit_audio.gd")
 const SFX_BOW_DRAW := preload("res://assets/audio/bow_draw.wav")
 const SFX_BOW_RELEASE := preload("res://assets/audio/bow_release.wav")
 const SFX_MAGIC_CHARGE := preload("res://assets/audio/magic_charge.wav")
@@ -34,6 +39,7 @@ const ARCHETYPES := {
 		"model_scale": 0.88,
 		"war_cry_pitch": 1.12,
 		"combat_role": "melee",
+		"is_armored": true,
 	},
 	"paladin": {
 		"scene": "res://assets/models/characters/enemy_paladin.glb",
@@ -45,6 +51,7 @@ const ARCHETYPES := {
 		"model_scale": 0.90,
 		"war_cry_pitch": 0.98,
 		"combat_role": "melee",
+		"is_armored": true,
 	},
 	"blackguard": {
 		"scene": "res://assets/models/characters/enemy_blackguard.glb",
@@ -56,6 +63,7 @@ const ARCHETYPES := {
 		"model_scale": 0.94,
 		"war_cry_pitch": 0.82,
 		"combat_role": "melee",
+		"is_armored": true,
 	},
 	"archer": {
 		"scene": "res://assets/models/characters/char_archer.glb",
@@ -67,6 +75,7 @@ const ARCHETYPES := {
 		"model_scale": 0.88,
 		"war_cry_pitch": 1.18,
 		"combat_role": "archer",
+		"is_armored": false,
 		"preferred_min_dist": 6.8,
 		"preferred_max_dist": 14.5,
 		"ranged_charge_time": 0.78,
@@ -81,6 +90,7 @@ const ARCHETYPES := {
 		"model_scale": 0.89,
 		"war_cry_pitch": 0.90,
 		"combat_role": "mage",
+		"is_armored": false,
 		"preferred_min_dist": 7.8,
 		"preferred_max_dist": 17.5,
 		"ranged_charge_time": 0.92,
@@ -101,6 +111,7 @@ var attack_damage: int = 12
 var attack_cooldown_duration: float = 1.35
 var war_cry_pitch: float = 1.0
 var combat_role: String = "melee"
+var is_armored: bool = false
 var preferred_min_dist: float = 0.0
 var preferred_max_dist: float = 0.0
 var ranged_charge_time: float = 0.8
@@ -110,8 +121,11 @@ var _is_charging_ranged: bool = false
 var _ranged_charge_timer: float = 0.0
 var _strafe_sign: float = 1.0
 var _strafe_flip_timer: float = 2.0
+var _skeleton: Skeleton3D = null
+var _hit_rig: AnimatableBody3D = null
 var _hand_l_attach: BoneAttachment3D = null
 var _hand_r_attach: BoneAttachment3D = null
+var _hand_r_idx: int = -1
 var _ranged_preview_node: Node3D = null
 
 var _anim_player: AnimationPlayer = null
@@ -120,9 +134,11 @@ var _is_attacking: bool = false
 var _attack_cd: float = 0.0
 var _hit_pending: bool = false
 var _hit_timer: float = 0.0
-var _flash_timer: float = 0.0
+var _pending_attack_type: String = "sword_slash"
+var _has_last_attack_hand_pos: bool = false
+var _last_attack_hand_pos: Vector3 = Vector3.ZERO
+var _attack_swing_dir: Vector3 = Vector3.ZERO
 var _meshes: Array[MeshInstance3D] = []
-var _flash_mat: StandardMaterial3D = null
 
 var _nav_path: PackedVector3Array = PackedVector3Array()
 var _nav_idx: int = 0
@@ -133,6 +149,7 @@ var _stuck_timer: float = 0.0
 var _wall_modifier: WALL_AVOIDANCE_SCRIPT = null
 var _path_reachable: bool = true
 
+@onready var _collision_shape: CollisionShape3D = $CollisionShape3D
 @onready var _model_pivot: Node3D = $ModelPivot
 @onready var _health_bar: Node3D = $HealthBar
 @onready var _hp_fill: MeshInstance3D = $HealthBar/Fill
@@ -141,12 +158,23 @@ var _path_reachable: bool = true
 
 
 func _ready() -> void:
-	_flash_mat = StandardMaterial3D.new()
-	_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_flash_mat.albedo_color = Color(1.0, 0.22, 0.18, 0.75)
-	_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_last_progress_pos = global_position
 	setup_archetype(archetype_id)
+
+
+func get_hit_rig() -> AnimatableBody3D:
+	if _hit_rig != null and is_instance_valid(_hit_rig):
+		return _hit_rig
+	return null
+
+
+func get_exclude_rids() -> Array[RID]:
+	var rids: Array[RID] = [get_rid()]
+	if _hit_rig != null and is_instance_valid(_hit_rig) and _hit_rig.has_method("get_hitbox_rid"):
+		var hrid: RID = _hit_rig.get_hitbox_rid()
+		if hrid.is_valid():
+			rids.append(hrid)
+	return rids
 
 
 func setup_archetype(id: String) -> void:
@@ -160,6 +188,7 @@ func setup_archetype(id: String) -> void:
 	attack_cooldown_duration = cfg["attack_cooldown"]
 	war_cry_pitch = cfg.get("war_cry_pitch", 1.0)
 	combat_role = String(cfg.get("combat_role", "melee"))
+	is_armored = bool(cfg.get("is_armored", false))
 	preferred_min_dist = float(cfg.get("preferred_min_dist", 0.0))
 	preferred_max_dist = float(cfg.get("preferred_max_dist", 0.0))
 	ranged_charge_time = float(cfg.get("ranged_charge_time", 0.8))
@@ -168,9 +197,19 @@ func setup_archetype(id: String) -> void:
 
 	if _model_pivot == null:
 		return
+	if _hit_rig != null and is_instance_valid(_hit_rig):
+		_hit_rig.set_active(false)
+		remove_child(_hit_rig)
+		_hit_rig.queue_free()
+		_hit_rig = null
 	for c in _model_pivot.get_children():
+		_model_pivot.remove_child(c)
 		c.queue_free()
 	_meshes.clear()
+	_skeleton = null
+	_hand_l_attach = null
+	_hand_r_attach = null
+	_hand_r_idx = -1
 	_anim_player = null
 	_current_anim = ""
 	_wall_modifier = null
@@ -185,7 +224,9 @@ func setup_archetype(id: String) -> void:
 		_model_pivot.add_child(inst)
 		_collect_meshes(inst)
 		var skel := _find_skeleton(inst)
+		_skeleton = skel
 		if skel != null:
+			_hand_r_idx = skel.find_bone("Hand.R")
 			var weapon_mesh := _find_mesh_by_substring(inst, "Weapon")
 			var shield_mesh := _find_mesh_by_substring(inst, "Shield")
 			_wall_modifier = WALL_AVOIDANCE_SCRIPT.new()
@@ -193,6 +234,11 @@ func setup_archetype(id: String) -> void:
 			_wall_modifier.setup(self, skel, weapon_mesh, shield_mesh)
 			if combat_role != "melee":
 				_setup_ranged_attachments(skel)
+			_hit_rig = HIT_RIG_SCRIPT.attach(self, skel, {
+				"active": not is_dead,
+			})
+			if _hit_rig != null and _hit_rig.has_method("sync_now"):
+				_hit_rig.sync_now()
 		if combat_role != "melee":
 			_setup_ranged_charge_visual()
 		_anim_player = _find_animation_player(inst)
@@ -262,26 +308,16 @@ func _configure_animations() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if is_dead:
+		return
+
 	if not is_on_floor():
 		velocity.y -= gravity * delta
-
-	if _flash_timer > 0.0:
-		_flash_timer -= delta
-		if _flash_timer <= 0.0:
-			for m in _meshes:
-				if is_instance_valid(m):
-					m.material_overlay = null
 
 	if _health_bar != null and _health_bar.visible:
 		var cam := get_viewport().get_camera_3d()
 		if cam != null:
 			_health_bar.look_at(cam.global_position, Vector3.UP)
-
-	if is_dead:
-		velocity.x = move_toward(velocity.x, 0.0, 12.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, 12.0 * delta)
-		move_and_slide()
-		return
 
 	if _attack_cd > 0.0:
 		_attack_cd -= delta
@@ -302,11 +338,12 @@ func _physics_process(delta: float) -> void:
 	var clear_los: bool = _has_clear_attack_path(player)
 
 	if _hit_pending:
+		_track_attack_swing()
 		_hit_timer -= delta
 		if _hit_timer <= 0.0:
 			_hit_pending = false
 			if dist <= hit_reach and clear_los and not _is_weapon_wall_blocked() and player.has_method("take_damage"):
-				player.take_damage(attack_damage, dir_norm)
+				_deliver_melee_hit(player, dist, dir_norm)
 
 	if combat_role != "melee":
 		_process_ranged_ai(delta, player, dist, dir_norm)
@@ -322,7 +359,7 @@ func _physics_process(delta: float) -> void:
 			_is_attacking = false
 			_attack_cd = maxf(_attack_cd, 0.55)
 			_play_anim("Idle", 0.14)
-	elif dist <= attack_range and clear_los and _has_weapon_swing_clearance(dir_norm, dist):
+	elif dist <= attack_range and clear_los and _has_weapon_swing_clearance(dir_norm, dist, player):
 		velocity.x = move_toward(velocity.x, 0.0, 14.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 14.0 * delta)
 		_face_direction(dir_norm, delta)
@@ -441,6 +478,17 @@ func _is_weapon_wall_blocked() -> bool:
 	return _wall_modifier != null and _wall_modifier.weapon_blocked_this_frame
 
 
+func _append_target_mount_exclude(target: Node3D, exclude: Array[RID]) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	if target.get("is_mounted") == true:
+		var mount: Variant = target.get("mounted_horse")
+		if mount is CollisionObject3D and is_instance_valid(mount):
+			var mrid: RID = (mount as CollisionObject3D).get_rid()
+			if mrid.is_valid() and not exclude.has(mrid):
+				exclude.append(mrid)
+
+
 func _has_clear_attack_path(target: Node3D) -> bool:
 	if target == null:
 		return false
@@ -459,6 +507,7 @@ func _has_clear_attack_path(target: Node3D) -> bool:
 	var dir_xz: Vector3 = flat.normalized()
 	var right_xz: Vector3 = dir_xz.cross(Vector3.UP).normalized()
 	var exclude: Array[RID] = [get_rid()]
+	_append_target_mount_exclude(target, exclude)
 
 	var rays: Array[Array] = [
 		[global_position + Vector3(0.0, 1.05, 0.0), target.global_position + Vector3(0.0, 1.05, 0.0)],
@@ -471,7 +520,7 @@ func _has_clear_attack_path(target: Node3D) -> bool:
 	return true
 
 
-func _has_weapon_swing_clearance(dir_xz: Vector3, target_dist: float) -> bool:
+func _has_weapon_swing_clearance(dir_xz: Vector3, target_dist: float, target: Node3D = null) -> bool:
 	var world := get_world_3d()
 	if world == null:
 		return true
@@ -483,6 +532,7 @@ func _has_weapon_swing_clearance(dir_xz: Vector3, target_dist: float) -> bool:
 	var right_xz: Vector3 = dir_xz.cross(Vector3.UP).normalized()
 	var origin: Vector3 = global_position + Vector3(0.0, 1.05, 0.0)
 	var exclude: Array[RID] = [get_rid()]
+	_append_target_mount_exclude(target, exclude)
 
 	for probe_dir in [dir_xz, (dir_xz * 0.85 + right_xz * 0.52).normalized()]:
 		if not _ray_hits_obstacle(space_state, origin, origin + probe_dir * max_len, exclude, true).is_empty():
@@ -516,6 +566,10 @@ func _start_attack() -> void:
 	_attack_cd = attack_cooldown_duration
 	_hit_pending = true
 	_hit_timer = 0.28
+	_pending_attack_type = "sword_slash"
+	_attack_swing_dir = Vector3.ZERO
+	_has_last_attack_hand_pos = false
+	_track_attack_swing()
 	_play_anim("Attack", 0.08)
 	if _enemy_audio != null and not SFX_SWINGS.is_empty():
 		_enemy_audio.stream = SFX_SWINGS[randi() % SFX_SWINGS.size()]
@@ -527,50 +581,262 @@ func _start_attack() -> void:
 		_voice_audio.play()
 
 
-func take_damage(amount: int, knockback_dir: Vector3, play_hit_sfx: bool = true) -> void:
+func _get_hand_r_world_pos() -> Vector3:
+	if _skeleton != null and is_instance_valid(_skeleton) and _hand_r_idx >= 0:
+		return _skeleton.global_transform * _skeleton.get_bone_global_pose(_hand_r_idx).origin
+	return global_position + Vector3(0.0, 1.24, 0.0)
+
+
+func _track_attack_swing() -> void:
+	if _pending_attack_type == "bash":
+		return
+	if _skeleton == null or not is_instance_valid(_skeleton) or _hand_r_idx < 0:
+		return
+	var cur_pos: Vector3 = _get_hand_r_world_pos()
+	if _has_last_attack_hand_pos:
+		var delta_pos: Vector3 = cur_pos - _last_attack_hand_pos
+		if delta_pos.length_squared() > 0.000025:
+			_attack_swing_dir = (_attack_swing_dir * 0.35 + delta_pos.normalized() * 0.65).normalized()
+	_last_attack_hand_pos = cur_pos
+	_has_last_attack_hand_pos = true
+
+
+func _collect_enemy_exclude_rids() -> Array[RID]:
+	var rids: Array[RID] = get_exclude_rids()
+	var tree := get_tree()
+	if tree == null:
+		return rids
+	for other in tree.get_nodes_in_group("enemies"):
+		if other == self or not is_instance_valid(other):
+			continue
+		if other.has_method("get_exclude_rids"):
+			var other_rids: Array = other.get_exclude_rids()
+			for r in other_rids:
+				if r is RID and (r as RID).is_valid() and not rids.has(r):
+					rids.append(r)
+		elif other is CollisionObject3D:
+			var orid: RID = (other as CollisionObject3D).get_rid()
+			if orid.is_valid() and not rids.has(orid):
+				rids.append(orid)
+	return rids
+
+
+func _deliver_melee_hit(player: Node3D, dist: float, dir_norm: Vector3) -> void:
+	var attack_type: String = _pending_attack_type
+	var swing_dir: Vector3 = _attack_swing_dir
+	if attack_type != "bash":
+		if swing_dir.length_squared() > 0.001:
+			attack_type = "sword_overhead" if swing_dir.normalized().y < -0.45 else "sword_slash"
+		else:
+			attack_type = "sword_slash"
+
+	if swing_dir.length_squared() < 0.001:
+		if attack_type == "sword_overhead":
+			swing_dir = (dir_norm + Vector3(0.0, -0.55, 0.0)).normalized()
+		elif attack_type == "bash":
+			swing_dir = dir_norm
+		else:
+			swing_dir = (dir_norm + dir_norm.cross(Vector3.UP) * 0.45).normalized()
+
+	var hit_dir: Vector3 = dir_norm
+	if attack_type == "sword_overhead":
+		hit_dir = (dir_norm * 0.65 + swing_dir * 0.35).normalized()
+	elif attack_type == "sword_slash":
+		hit_dir = (dir_norm * 0.78 + swing_dir * 0.22).normalized()
+
+	var player_rig := player.get_node_or_null("HitRig") as Node
+	var target_pt: Vector3 = player.global_position + Vector3(0.0, 1.18, 0.0)
+	if player_rig != null and player_rig.is_in_group("hit_rigs") and player_rig.has_method("get_bone_center_world"):
+		var chest_pt: Vector3 = player_rig.get_bone_center_world("Chest")
+		if chest_pt.is_finite():
+			target_pt = chest_pt
+
+	var hit_pos: Vector3 = target_pt
+	var hit_normal: Vector3 = -hit_dir
+	var bone_name: String = "Chest"
+	var hit_zone: String = HIT_RIG_SCRIPT.ZONE_TORSO
+	var is_headshot: bool = false
+	var dmg_mult: float = 1.0
+
+	var world := get_world_3d()
+	if player_rig != null and world != null and world.direct_space_state != null:
+		var origin: Vector3 = _get_hand_r_world_pos() if attack_type != "bash" else global_position + Vector3(0.0, 1.18, 0.0)
+		var to_target: Vector3 = target_pt - origin
+		var sweep_dir: Vector3 = to_target.normalized() if to_target.length_squared() > 0.0001 else dir_norm
+		var sweep_end: Vector3 = origin + sweep_dir * minf(hit_reach + 0.35, to_target.length() + 0.35)
+		var exclude: Array[RID] = _collect_enemy_exclude_rids()
+		var hit: Dictionary = HIT_RIG_SCRIPT.sweep_sphere(
+			world.direct_space_state,
+			origin,
+			sweep_end,
+			0.14,
+			exclude,
+			HIT_RIG_SCRIPT.LAYER_HITBOX,
+			false
+		)
+		if hit.is_empty() and dist <= hit_reach:
+			var chest_origin: Vector3 = global_position + Vector3(0.0, 1.18, 0.0)
+			hit = HIT_RIG_SCRIPT.sweep_sphere(
+				world.direct_space_state,
+				chest_origin,
+				target_pt + dir_norm * 0.25,
+				0.12,
+				exclude,
+				HIT_RIG_SCRIPT.LAYER_HITBOX,
+				false
+			)
+		if hit.is_empty() or hit.get("owner_entity", null) != player:
+			return
+		hit_pos = hit.get("hit_pos", target_pt)
+		hit_normal = hit.get("normal", -hit_dir)
+		bone_name = String(hit.get("bone_name", "Chest"))
+		hit_zone = String(hit.get("hit_zone", HIT_RIG_SCRIPT.ZONE_TORSO))
+		is_headshot = bool(hit.get("is_headshot", false))
+		dmg_mult = float(hit.get("damage_multiplier", 1.0))
+
+	var final_dmg: int = maxi(1, roundi(float(attack_damage) * dmg_mult))
+	var melee_impulse: float = 134.0
+	if attack_type == "sword_overhead":
+		melee_impulse = 148.0
+	elif attack_type == "bash":
+		melee_impulse = 168.0
+	elif archetype_id == "paladin":
+		melee_impulse = 158.0
+	elif archetype_id == "blackguard":
+		melee_impulse = 154.0
+
+	var hit_info := {
+		"hit_pos": hit_pos,
+		"hit_dir": hit_dir,
+		"hit_normal": hit_normal,
+		"bone_name": bone_name,
+		"hit_zone": hit_zone,
+		"is_headshot": is_headshot,
+		"damage_multiplier": dmg_mult,
+		"attack_type": attack_type,
+		"impulse_strength": melee_impulse,
+		"swing_dir": swing_dir,
+		"victim_is_player": true,
+		"source_is_player": false,
+	}
+	player.take_damage(final_dmg, dir_norm, hit_info)
+
+
+func take_damage(amount: int, knockback_dir: Vector3, play_hit_sfx: bool = true, hit_info: Dictionary = {}) -> void:
 	if is_dead:
 		return
 	health = maxi(0, health - amount)
+	var is_kill: bool = health <= 0
 	_update_health_bar()
 
-	velocity.x += knockback_dir.x * 4.5
-	velocity.z += knockback_dir.z * 4.5
+	var fallback_dir: Vector3 = knockback_dir.normalized() if knockback_dir.length_squared() > 0.0001 else Vector3.BACK
+	var raw_hit_pos: Variant = hit_info.get("hit_pos", null)
+	var hit_pos: Vector3 = raw_hit_pos if (raw_hit_pos is Vector3 and (raw_hit_pos as Vector3).is_finite()) else (global_position + Vector3(0.0, 1.12, 0.0))
+	var raw_hit_dir: Variant = hit_info.get("hit_dir", null)
+	var hit_dir: Vector3 = (raw_hit_dir as Vector3).normalized() if (raw_hit_dir is Vector3 and (raw_hit_dir as Vector3).length_squared() > 0.0001) else fallback_dir
+	var raw_hit_normal: Variant = hit_info.get("hit_normal", null)
+	var hit_normal: Vector3 = (raw_hit_normal as Vector3).normalized() if (raw_hit_normal is Vector3 and (raw_hit_normal as Vector3).length_squared() > 0.0001) else -hit_dir
+	var bone_name: String = String(hit_info.get("bone_name", "Chest"))
+	var is_headshot: bool = bool(hit_info.get("is_headshot", String(hit_info.get("hit_zone", "")) == HIT_RIG_SCRIPT.ZONE_HEAD))
+	var hit_zone: String = String(hit_info.get("hit_zone", HIT_RIG_SCRIPT.ZONE_HEAD if is_headshot else HIT_RIG_SCRIPT.ZONE_TORSO))
+	var is_crit: bool = bool(hit_info.get("is_crit", is_headshot))
+	var attack_type: String = String(hit_info.get("attack_type", "sword_slash"))
+	var raw_swing_dir: Variant = hit_info.get("swing_dir", null)
+	var swing_dir: Vector3 = (raw_swing_dir as Vector3).normalized() if (raw_swing_dir is Vector3 and (raw_swing_dir as Vector3).length_squared() > 0.0001) else hit_dir
+	var is_armored_hit: bool = bool(hit_info.get("is_armored", is_armored))
 
-	_flash_timer = 0.14
-	for m in _meshes:
-		if is_instance_valid(m):
-			m.material_overlay = _flash_mat
+	var resolved_info: Dictionary = hit_info.duplicate()
+	resolved_info["hit_pos"] = hit_pos
+	resolved_info["hit_dir"] = hit_dir
+	resolved_info["hit_normal"] = hit_normal
+	resolved_info["bone_name"] = bone_name
+	resolved_info["hit_zone"] = hit_zone
+	resolved_info["is_headshot"] = is_headshot
+	resolved_info["is_crit"] = is_crit
+	resolved_info["is_kill"] = is_kill
+	resolved_info["is_armored"] = is_armored_hit
+	resolved_info["attack_type"] = attack_type
+	resolved_info["swing_dir"] = swing_dir
+	resolved_info["target"] = self
+	resolved_info["meshes"] = _meshes
+	resolved_info["victim_is_player"] = false
+	resolved_info["source_is_player"] = bool(hit_info.get("source_is_player", true))
 
-	_spawn_blood(knockback_dir, health <= 0, health <= 0)
+	var kb_mult: float = 5.8 if is_headshot else 4.5
+	velocity.x += fallback_dir.x * kb_mult
+	velocity.z += fallback_dir.z * kb_mult
 
-	if health <= 0:
-		_die()
-	elif play_hit_sfx and _enemy_audio != null:
+	var fx_host: Node = get_parent() if get_parent() != null else self
+	DAMAGE_NUMBER_SCRIPT.spawn(fx_host, hit_pos, amount, {
+		"is_headshot": is_headshot,
+		"is_crit": is_crit,
+		"is_kill": is_kill,
+		"is_armored": is_armored_hit,
+		"is_player_victim": false,
+		"hit_dir": hit_dir,
+	})
+	if is_headshot:
+		CRIT_AUDIO_SCRIPT.play_from_hit_info(fx_host, resolved_info, is_kill)
+	IMPACT_FEEDBACK_SCRIPT.play_hit(fx_host, resolved_info)
+
+	_spawn_blood(hit_dir, is_kill or is_headshot, is_kill, hit_pos)
+
+	if is_kill:
+		_die(resolved_info)
+	elif play_hit_sfx and _enemy_audio != null and not is_headshot:
 		_enemy_audio.stream = SFX_HIT
 		_enemy_audio.pitch_scale = randf_range(0.92, 1.08)
 		_enemy_audio.play()
 
 
-func _spawn_blood(hit_dir: Vector3, heavy: bool, spawn_pool: bool) -> void:
+func _spawn_blood(hit_dir: Vector3, heavy: bool, spawn_pool: bool, impact_pos: Vector3 = Vector3.INF) -> void:
 	var host: Node = get_parent()
 	if host == null:
 		return
 	var fx := BLOOD_SCENE.instantiate() as Node3D
 	host.add_child(fx)
-	fx.global_position = global_position + Vector3(0.0, 1.12, 0.0)
+	fx.global_position = impact_pos if impact_pos.is_finite() else (global_position + Vector3(0.0, 1.12, 0.0))
 	if fx.has_method("emit_burst"):
 		fx.emit_burst(hit_dir, heavy, spawn_pool)
 
 
-func _die() -> void:
+func _die(hit_info: Dictionary = {}) -> void:
 	is_dead = true
 	_is_attacking = false
 	_hit_pending = false
 	_cancel_ranged_charge()
 	collision_layer = 0
+	collision_mask = 0
+	if _collision_shape != null:
+		_collision_shape.set_deferred("disabled", true)
+	if _hit_rig != null and is_instance_valid(_hit_rig):
+		_hit_rig.set_active(false)
+		remove_child(_hit_rig)
+		_hit_rig.queue_free()
+		_hit_rig = null
 	if _health_bar != null:
 		_health_bar.visible = false
-	_play_anim("Death", 0.08)
+
+	var ragdoll: Node3D = null
+	if _skeleton != null and is_instance_valid(_skeleton):
+		var ragdoll_info: Dictionary = hit_info.duplicate()
+		ragdoll_info["clone_visual"] = false
+		if not ragdoll_info.has("initial_velocity"):
+			ragdoll_info["initial_velocity"] = velocity * 0.55
+		if not ragdoll_info.has("parent") and get_parent() != null:
+			ragdoll_info["parent"] = get_parent()
+		ragdoll = RAGDOLL_DEATH_SCRIPT.trigger(self, _skeleton, ragdoll_info)
+
+	if ragdoll == null:
+		_play_anim("Death", 0.08)
+	else:
+		_skeleton = null
+		_anim_player = null
+		_wall_modifier = null
+		_hand_l_attach = null
+		_hand_r_attach = null
+		_meshes.clear()
+
 	_spawn_apocalipsis()
 	if _enemy_audio != null:
 		_enemy_audio.stream = SFX_DEATH
@@ -822,9 +1088,19 @@ func _has_clear_ranged_los(player: Node3D) -> bool:
 	var space_state := get_world_3d().direct_space_state
 	var origin: Vector3 = global_position + Vector3(0.0, 1.38, 0.0)
 	var target: Vector3 = player.global_position + Vector3(0.0, 1.25, 0.0)
-	var exclude: Array[RID] = [get_rid()]
-	if player is CollisionObject3D:
+	var player_rig := player.get_node_or_null("HitRig") as Node
+	if player_rig != null and player_rig.is_in_group("hit_rigs") and player_rig.has_method("get_bone_center_world"):
+		var chest_pt: Vector3 = player_rig.get_bone_center_world("Chest")
+		if chest_pt.is_finite():
+			target = chest_pt
+	var exclude: Array[RID] = get_exclude_rids()
+	if player.has_method("get_exclude_rids"):
+		for r in player.get_exclude_rids():
+			if r is RID and (r as RID).is_valid() and not exclude.has(r):
+				exclude.append(r)
+	elif player is CollisionObject3D:
 		exclude.append((player as CollisionObject3D).get_rid())
+	_append_target_mount_exclude(player, exclude)
 	var root := get_tree().current_scene
 	if root != null:
 		var wb := root.find_child("WorldBounds", true, false)
@@ -883,6 +1159,9 @@ func _start_archer_bash() -> void:
 	_attack_cd = 1.15
 	_hit_pending = true
 	_hit_timer = 0.24
+	_pending_attack_type = "bash"
+	_attack_swing_dir = Vector3.ZERO
+	_has_last_attack_hand_pos = false
 	if _anim_player != null and _anim_player.has_animation("BowBash"):
 		_current_anim = ""
 		_play_anim("BowBash", 0.08)
@@ -978,6 +1257,11 @@ func _fire_ranged_projectile(player: Node3D, _dist: float, dir_norm: Vector3) ->
 		return
 	var origin: Vector3 = _get_ranged_muzzle_origin(player.global_position - global_position)
 	var target: Vector3 = player.global_position + Vector3(0.0, 1.24, 0.0)
+	var player_rig := player.get_node_or_null("HitRig") as Node
+	if player_rig != null and player_rig.is_in_group("hit_rigs") and player_rig.has_method("get_bone_center_world"):
+		var chest_pt: Vector3 = player_rig.get_bone_center_world("Chest")
+		if chest_pt.is_finite():
+			target = chest_pt
 	var launch_vel: Vector3 = dir_norm * 22.0
 	if combat_role == "archer":
 		var arrow_speed: float = 28.0
@@ -991,4 +1275,4 @@ func _fire_ranged_projectile(player: Node3D, _dist: float, dir_norm: Vector3) ->
 	var proj: Node3D = ENEMY_PROJECTILE_SCRIPT.new()
 	host.add_child(proj)
 	var p_kind: String = "magic" if combat_role == "mage" else "arrow"
-	proj.setup(p_kind, origin, launch_vel, attack_damage, get_rid())
+	proj.setup(p_kind, origin, launch_vel, attack_damage, get_rid(), get_exclude_rids(), self)

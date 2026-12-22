@@ -40,7 +40,12 @@ const FERN_ANCHORS: Array[Vector2] = [
 ]
 
 
+var _wind_materials: Array[ShaderMaterial] = []
+
+
 func _ready() -> void:
+	add_to_group("wind_responsive")
+	_wind_materials.clear()
 	for child in get_children():
 		child.queue_free()
 
@@ -51,6 +56,10 @@ func _ready() -> void:
 	_build_forest_ferns(rng)
 	_build_wildflowers(rng)
 	_build_shore_reeds(rng)
+
+
+func get_wind_materials() -> Array[ShaderMaterial]:
+	return _wind_materials
 
 
 func _is_blocked(pos: Vector2) -> bool:
@@ -68,9 +77,10 @@ func _is_blocked(pos: Vector2) -> bool:
 func _make_grass_material(wind_str: float, wind_spd: float, backlight: Color) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = GRASS_SHADER
-	mat.set_shader_parameter("wind_strength", wind_str)
+	mat.set_shader_parameter("wind_bend_scale", clampf(wind_str * 1.85, 0.08, 0.65))
 	mat.set_shader_parameter("wind_speed", wind_spd)
 	mat.set_shader_parameter("backlight_color", backlight)
+	_wind_materials.append(mat)
 	return mat
 
 
