@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/environment/foliage_lily_pads.glb" id="1_model"]
+[ext_resource type="Script" path="res://scripts/world/foliage_prop_surface.gd" id="2_surf"]
+
+[node name="FoliageLilyPads" type="Node3D"]
+script = ExtResource("2_surf")
+wind_sway_amount = 0.05
+wind_leaf_flutter = 0.01
+interaction_scale = 0.40
+snow_receptivity = 0.55
+backlight_strength = 0.14
+
+[node name="Model" parent="." instance=ExtResource("1_model")]

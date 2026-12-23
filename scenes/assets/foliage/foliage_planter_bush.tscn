@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/environment/foliage_planter_bush.glb" id="1_model"]
+[ext_resource type="Script" path="res://scripts/world/foliage_prop_surface.gd" id="2_surf"]
+[ext_resource type="Script" path="res://scripts/prop_mesh_collider.gd" id="3_collider"]
+
+[node name="FoliagePlanterBush" type="StaticBody3D" groups=["surface_stone"]]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Surface" type="Node3D" parent="."]
+script = ExtResource("2_surf")
+wind_sway_amount = 0.16
+wind_leaf_flutter = 0.07
+interaction_scale = 0.95
+backlight_strength = 0.30
+
+[node name="Model" parent="Surface" instance=ExtResource("1_model")]
+
+[node name="PropMeshCollider" type="Node" parent="."]
+script = ExtResource("3_collider")
+model_path = NodePath("../Surface/Model")
+include_materials = PackedStringArray("Mat_Env_Brick_Planter")
