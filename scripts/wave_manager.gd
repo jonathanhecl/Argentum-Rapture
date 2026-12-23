@@ -39,6 +39,12 @@ const SPAWN_POINTS: Array[Vector3] = [
 	Vector3(0.0, 0.05, 15.8),
 	Vector3(-12.0, 0.05, -11.0),
 	Vector3(12.0, 0.05, -10.5),
+	Vector3(-20.0, 0.05, 14.0),
+	Vector3(-21.0, 0.05, -2.0),
+	Vector3(-18.5, 0.05, -18.5),
+	Vector3(18.5, 0.05, -18.5),
+	Vector3(0.0, 0.05, 22.0),
+	Vector3(18.5, 0.05, 19.5),
 ]
 
 var current_wave: int = 0

@@ -22,7 +22,7 @@ const LAGOON_FISH_SCRIPT: Script = preload("res://scripts/world/lagoon_fish.gd")
 var _water_material: ShaderMaterial = null
 
 # Shared cove basin geometry (also queried by FoliageScatter)
-const BASIN_CENTER: Vector2 = Vector2(28.0, 3.5)
+const BASIN_CENTER: Vector2 = Vector2(34.0, 3.5)
 const BASIN_RX: float = 10.6
 const BASIN_RZ: float = 11.2
 const WATER_LEVEL: float = 0.09
@@ -43,7 +43,7 @@ static func get_water_distance(world_pos: Vector3) -> float:
 
 static func get_shore_x_for_z(z: float, target_dist: float = 0.0) -> float:
 	## Solve approximate western shoreline X for a given Z and signed water distance.
-	var lo: float = 11.0
+	var lo: float = 17.0
 	var hi: float = BASIN_CENTER.x
 	for _i in range(18):
 		var mid: float = (lo + hi) * 0.5
@@ -92,8 +92,8 @@ func _sample_sand_height(world_pos: Vector3) -> float:
 
 
 func _build_beach_and_seabed() -> void:
-	const X_MIN: float = 11.5
-	const X_MAX: float = 46.0
+	const X_MIN: float = 17.5
+	const X_MAX: float = 52.0
 	const Z_MIN: float = -15.0
 	const Z_MAX: float = 22.0
 	const SEGS_X: int = 56
@@ -190,8 +190,8 @@ func _build_beach_and_seabed() -> void:
 
 
 func _build_water_surface() -> void:
-	const X_MIN: float = 16.5
-	const X_MAX: float = 41.0
+	const X_MIN: float = 22.5
+	const X_MAX: float = 47.0
 	const Z_MIN: float = -10.0
 	const Z_MAX: float = 17.0
 	const SEGS_X: int = 56
@@ -344,8 +344,8 @@ func _build_sand_collision_and_sensors() -> void:
 	body.collision_mask = 0
 	add_child(body)
 
-	const COL_X_MIN: float = 11.5
-	const COL_X_MAX: float = 21.0
+	const COL_X_MIN: float = 17.5
+	const COL_X_MAX: float = 27.0
 	const COL_Z_MIN: float = -12.0
 	const COL_Z_MAX: float = 18.0
 	const COL_SEGS_X: int = 24
@@ -424,7 +424,7 @@ func _build_lagoon_audio() -> void:
 	var audio := AudioStreamPlayer3D.new()
 	audio.name = "LagoonAudio"
 	audio.stream = WAVE_AUDIO_STREAM
-	audio.position = Vector3(18.5, 0.6, 3.5)
+	audio.position = Vector3(24.5, 0.6, 3.5)
 	audio.volume_db = -7.0
 	audio.unit_size = 7.0
 	audio.max_distance = 24.0

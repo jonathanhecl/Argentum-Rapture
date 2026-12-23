@@ -27,9 +27,9 @@ var _base_speeds: Array[float] = []
 var _school_ids: Array[int] = []
 var _startle_timers: Array[float] = []
 var _school_centers: Array[Vector2] = [
-	Vector2(20.6, 3.2),   # Shallow western shore right in front of wading player
-	Vector2(26.5, 1.4),   # Mid-lagoon north
-	Vector2(28.2, 7.6),   # Deeper lagoon south
+	Vector2(26.6, 3.2),   # Shallow western shore right in front of wading player
+	Vector2(32.5, 1.4),   # Mid-lagoon north
+	Vector2(34.2, 7.6),   # Deeper lagoon south
 ]
 var _fish_colors: Array[Color] = [
 	Color(0.68, 0.74, 0.66),  # Silver-olive trout

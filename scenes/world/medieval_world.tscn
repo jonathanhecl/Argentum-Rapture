@@ -39,6 +39,7 @@
 [ext_resource type="PackedScene" path="res://scenes/assets/trees/tree_willow_green.tscn" id="38_willow_g"]
 [ext_resource type="PackedScene" path="res://scenes/assets/trees/tree_willow_autumn.tscn" id="39_willow_a"]
 [ext_resource type="PackedScene" path="res://scenes/assets/foliage/foliage_bush_round.tscn" id="40_bush_round"]
+[ext_resource type="Script" path="res://scripts/world/natural_perimeter.gd" id="41_natural_perimeter"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_dynamic_sky"]
 shader = ExtResource("31_dynamic_sky")
@@ -78,18 +79,18 @@ fog_sky_affect = 0.42
 fog_height = 2.4
 fog_height_density = 0.14
 fog_depth_curve = 1.25
-fog_depth_begin = 16.0
-fog_depth_end = 54.0
+fog_depth_begin = 22.0
+fog_depth_end = 72.0
 adjustment_enabled = true
 adjustment_brightness = 0.96
 adjustment_contrast = 1.1
 adjustment_saturation = 1.12
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_wall_z"]
-size = Vector3(42, 4, 1)
+size = Vector3(68, 5, 1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_wall_x"]
-size = Vector3(1, 4, 42)
+size = Vector3(1, 5, 68)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
 content_margin_left = 12.0
@@ -210,7 +211,7 @@ light_energy = 1.1
 shadow_enabled = true
 shadow_blur = 1.4
 directional_shadow_mode = 1
-directional_shadow_max_distance = 45.0
+directional_shadow_max_distance = 58.0
 directional_shadow_fade_start = 0.8
 
 [node name="MajoraSun" parent="." unique_id=1562320137 instance=ExtResource("17_majora_sun")]
@@ -224,19 +225,19 @@ transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 30.5, -72)
 collision_mask = 0
 
 [node name="WallNorth" type="CollisionShape3D" parent="WorldBounds" unique_id=764258409]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -20)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, -31.5)
 shape = SubResource("BoxShape3D_wall_z")
 
 [node name="WallSouth" type="CollisionShape3D" parent="WorldBounds" unique_id=1273929942]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 20)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 31.5)
 shape = SubResource("BoxShape3D_wall_z")
 
 [node name="WallWest" type="CollisionShape3D" parent="WorldBounds" unique_id=201567017]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 2, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -31.5, 2.5, 0)
 shape = SubResource("BoxShape3D_wall_x")
 
 [node name="WallEast" type="CollisionShape3D" parent="WorldBounds" unique_id=1668476639]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.8, 2, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 33, 2.5, 0)
 shape = SubResource("BoxShape3D_wall_x")
 
 [node name="Environment" type="Node3D" parent="." unique_id=1153636518]
@@ -261,8 +262,19 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.2, 0, 3.2)
 
 [node name="LagoonShore" parent="Environment" instance=ExtResource("28_lagoon_shore")]
 
+[node name="NaturalPerimeter" type="Node3D" parent="Environment"]
+script = ExtResource("41_natural_perimeter")
+
 [node name="GroundVegetation" type="Node3D" parent="Environment"]
 script = ExtResource("29_foliage_scatter")
+grass_count = 5400
+fern_count = 360
+flower_count = 560
+reed_count = 240
+pebble_count = 380
+leaf_litter_count = 340
+scatter_bounds_min = Vector2(-27, -27)
+scatter_bounds_max = Vector2(27, 27)
 
 [node name="TreeOak_01" parent="Environment" unique_id=38538762 instance=ExtResource("32_oak_ivy")]
 transform = Transform3D(0.98, 0, 0, 0, 0.98, 0, 0, 0, 0.98, -11.2, 0, -7.8)
@@ -274,7 +286,7 @@ transform = Transform3D(0.8212, 0, 0.6373, 0, 1.04, 0, -0.6373, 0, 0.8212, 11.5,
 transform = Transform3D(0.51, 0, -0.88334, 0, 1.02, 0, 0.88334, 0, 0.51, -15.5, 0, 3.2)
 
 [node name="TreeOak_04" parent="Environment" unique_id=1406691246 instance=ExtResource("38_willow_g")]
-transform = Transform3D(-0.56, 0, -0.96995, 0, 1.12, 0, 0.96995, 0, -0.56, 14.8, 0, -7.8)
+transform = Transform3D(-0.56, 0, -0.96995, 0, 1.12, 0, 0.96995, 0, -0.56, 19.5, 0, -8.8)
 
 [node name="TreeOak_05" parent="Environment" unique_id=653486994 instance=ExtResource("36_autumn")]
 transform = Transform3D(-0.79376, 0, 0.42205, 0, 0.9, 0, -0.42205, 0, -0.79376, -11.4, 0, 12.8)
@@ -283,46 +295,46 @@ transform = Transform3D(-0.79376, 0, 0.42205, 0, 0.9, 0, -0.42205, 0, -0.79376, 
 transform = Transform3D(1.02, 0, 0, 0, 1.02, 0, 0, 0, 1.02, 11.8, 0, 12.4)
 
 [node name="TreeOak_07" parent="Environment" instance=ExtResource("34_maple")]
-transform = Transform3D(0.74953, 0, 0.74953, 0, 1.06, 0, -0.74953, 0, 0.74953, -17.2, 0, -4.5)
+transform = Transform3D(0.74953, 0, 0.74953, 0, 1.06, 0, -0.74953, 0, 0.74953, -21.2, 0, -5.8)
 
 [node name="TreeOak_08" parent="Environment" instance=ExtResource("38_willow_g")]
-transform = Transform3D(-0.76368, 0, 0.76368, 0, 1.08, 0, -0.76368, 0, -0.76368, 17.2, 0, -3.5)
+transform = Transform3D(-0.76368, 0, 0.76368, 0, 1.08, 0, -0.76368, 0, -0.76368, 21.2, 0, -4.2)
 
 [node name="TreePine_01" parent="Environment" unique_id=1989632855 instance=ExtResource("35_poplar")]
-transform = Transform3D(0.9, 0, 0, 0, 0.9, 0, 0, 0, 0.9, -7.2, 0, -16.2)
+transform = Transform3D(0.9, 0, 0, 0, 0.9, 0, 0, 0, 0.9, -9.2, 0, -21.2)
 
 [node name="TreePine_02" parent="Environment" unique_id=1245756807 instance=ExtResource("35_poplar")]
-transform = Transform3D(0.7621, 0, 0.44, 0, 0.88, 0, -0.44, 0, 0.7621, 7.4, 0, -16)
+transform = Transform3D(0.7621, 0, 0.44, 0, 0.88, 0, -0.44, 0, 0.7621, 9.4, 0, -21)
 
 [node name="TreePine_03" parent="Environment" unique_id=372598504 instance=ExtResource("33_broadleaf")]
-transform = Transform3D(0.74202, 0, -0.74202, 0, 1.05, 0, 0.74202, 0, 0.74202, -15.8, 0, -13.2)
+transform = Transform3D(0.74202, 0, -0.74202, 0, 1.05, 0, 0.74202, 0, 0.74202, -20.5, 0, -17.5)
 
 [node name="TreePine_04" parent="Environment" unique_id=1322603854 instance=ExtResource("34_maple")]
-transform = Transform3D(-0.51, 0, 0.88334, 0, 1.02, 0, -0.88334, 0, -0.51, 15.8, 0, -12.6)
+transform = Transform3D(-0.51, 0, 0.88334, 0, 1.02, 0, -0.88334, 0, -0.51, 20.5, 0, -17.2)
 
 [node name="TreePine_05" parent="Environment" unique_id=1959167251 instance=ExtResource("32_oak_ivy")]
-transform = Transform3D(1.04, 0, 0, 0, 1.04, 0, 0, 0, 1.04, -16.2, 0, 11.4)
+transform = Transform3D(1.04, 0, 0, 0, 1.04, 0, 0, 0, 1.04, -20.8, 0, 14.8)
 
 [node name="TreePine_06" parent="Environment" unique_id=1657357 instance=ExtResource("39_willow_a")]
-transform = Transform3D(0.91639, 0, 0.52908, 0, 1.06, 0, -0.52908, 0, 0.91639, 16, 0, 11)
+transform = Transform3D(0.91639, 0, 0.52908, 0, 1.06, 0, -0.52908, 0, 0.91639, 20.8, 0, 12.6)
 
 [node name="TreePine_07" parent="Environment" instance=ExtResource("37_sapling")]
-transform = Transform3D(0.976, 0, 0.36, 0, 1.04, 0, -0.36, 0, 0.976, -5.2, 0, 17.5)
+transform = Transform3D(0.976, 0, 0.36, 0, 1.04, 0, -0.36, 0, 0.976, -6.8, 0, 21.8)
 
 [node name="TreePine_08" parent="Environment" instance=ExtResource("35_poplar")]
-transform = Transform3D(0.74092, 0, -0.43, 0, 0.86, 0, 0.43, 0, 0.74092, 5.4, 0, 17.4)
+transform = Transform3D(0.74092, 0, -0.43, 0, 0.86, 0, 0.43, 0, 0.74092, 6.8, 0, 21.6)
 
 [node name="TreePine_09" parent="Environment" instance=ExtResource("35_poplar")]
-transform = Transform3D(0.65054, 0, -0.65054, 0, 0.92, 0, 0.65054, 0, 0.65054, -17.8, 0, 7.2)
+transform = Transform3D(0.65054, 0, -0.65054, 0, 0.92, 0, 0.65054, 0, 0.65054, -22.2, 0, 8.2)
 
 [node name="TreePine_10" parent="Environment" instance=ExtResource("33_broadleaf")]
-transform = Transform3D(-0.5, 0, 0.86603, 0, 1, 0, -0.86603, 0, -0.5, 17.2, 0, 15.6)
+transform = Transform3D(-0.5, 0, 0.86603, 0, 1, 0, -0.86603, 0, -0.5, 20.8, 0, 19.6)
 
 [node name="TreePine_11" parent="Environment" instance=ExtResource("33_broadleaf")]
-transform = Transform3D(0.96973, 0, 0.36541, 0, 1.04, 0, -0.36541, 0, 0.96973, -10.8, 0, 17.6)
+transform = Transform3D(0.96973, 0, 0.36541, 0, 1.04, 0, -0.36541, 0, 0.96973, -14.2, 0, 21.8)
 
 [node name="TreePine_12" parent="Environment" instance=ExtResource("36_autumn")]
-transform = Transform3D(0.76451, 0, -0.51183, 0, 0.92, 0, 0.51183, 0, 0.76451, 10.8, 0, 17.6)
+transform = Transform3D(0.76451, 0, -0.51183, 0, 0.92, 0, 0.51183, 0, 0.76451, 14.2, 0, 21.8)
 
 [node name="Bush_01" parent="Environment" unique_id=2094285901 instance=ExtResource("40_bush_round")]
 transform = Transform3D(0.828, 0, 0, 0, 0.828, 0, 0, 0, 0.828, -8, 0, -8.8)
@@ -367,7 +379,7 @@ transform = Transform3D(0.7344, 0, -0.4176, 0, 0.8496, 0, 0.4176, 0, 0.7344, 14.
 transform = Transform3D(1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15, -8.4, 0, -1.6)
 
 [node name="RockCluster_02" parent="Environment" unique_id=756228267 instance=ExtResource("6_rock")]
-transform = Transform3D(0.69, 0, 0.92, 0, 1.15, 0, -0.92, 0, 0.69, 15.2, 0, -4.4)
+transform = Transform3D(0.69, 0, 0.92, 0, 1.15, 0, -0.92, 0, 0.69, 20.2, 0, -6)
 
 [node name="RockCluster_03" parent="Environment" unique_id=2028147373 instance=ExtResource("6_rock")]
 transform = Transform3D(-0.98, 0, 0.69, 0, 1.2, 0, -0.69, 0, -0.98, -8.6, 0, 8.2)

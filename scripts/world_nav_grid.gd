@@ -1,9 +1,9 @@
 extends Node3D
 
 const CELL_SIZE: float = 0.5
-const GRID_W: int = 80
-const GRID_H: int = 80
-const ORIGIN_XZ: Vector2 = Vector2(-20.0, -20.0)
+const GRID_W: int = 120
+const GRID_H: int = 120
+const ORIGIN_XZ: Vector2 = Vector2(-30.0, -30.0)
 const PROBE_CENTER_Y: float = 1.00
 const PROBE_RADIUS: float = 0.38
 const PROBE_HEIGHT: float = 1.30
