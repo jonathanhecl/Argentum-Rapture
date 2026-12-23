@@ -80,6 +80,7 @@ const DamageNumber := preload("res://scripts/damage_number.gd")
 const ImpactFeedback := preload("res://scripts/impact_feedback.gd")
 const CritAudio := preload("res://scripts/crit_audio.gd")
 const RiderPoseModifier := preload("res://scripts/rider_pose_modifier.gd")
+const PlayerLocomotionModifier := preload("res://scripts/player_locomotion_modifier.gd")
 const LAYER_MOUNT_BLOCKER: int = 128
 const MAX_POWER_LEVEL: int = 5
 const MAX_FOCUS: float = 100.0
@@ -191,6 +192,9 @@ const CLASS_CONFIG := {
 @export var jump_velocity: float = 6.8
 @export var gravity: float = 18.0
 @export var acceleration: float = 14.0
+@export var ground_accel_rate: float = 11.5
+@export var ground_decel_rate: float = 13.0
+@export var air_control_rate: float = 4.8
 @export var turn_speed: float = 11.0
 @export var mouse_sensitivity: float = 0.0028
 @export var min_pitch_deg: float = -55.0
@@ -308,7 +312,16 @@ var _fp_magic_rings: Array[MeshInstance3D] = []
 var _fp_mage_recoil_time: float = -1.0
 var _interior_camera: Camera3D = null
 var _skeleton: Skeleton3D = null
+var _locomotion_modifier: PlayerLocomotionModifier = null
 var _rider_pose_modifier: RiderPoseModifier = null
+var _prev_horiz_vel: Vector3 = Vector3.ZERO
+var _prev_facing_yaw: float = 0.0
+var _smoothed_turn_rate: float = 0.0
+var _smoothed_forward_accel: float = 0.0
+var _last_air_vel_y: float = 0.0
+var _was_grounded_loco: bool = true
+var _anim_speed_scale_smooth: float = 1.0
+var _loco_steer_yaw: float = 0.0
 var _hit_rig: AnimatableBody3D = null
 var _melee_hand_bone_idx: int = -1
 var _melee_attack_anim: String = ""
@@ -325,6 +338,7 @@ func _ready() -> void:
 	_base_walk_speed = walk_speed
 	_base_sprint_speed = sprint_speed
 	_base_model_pivot_scale = model_pivot.scale
+	_prev_facing_yaw = model_pivot.rotation.y
 	_setup_portal_vfx()
 	_aim_cam = get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
 	if camera_rig != null:
@@ -339,6 +353,9 @@ func _ready() -> void:
 	_skeleton = _find_skeleton(character_model)
 	if _skeleton != null:
 		_melee_hand_bone_idx = _skeleton.find_bone("Hand.R")
+		_locomotion_modifier = PlayerLocomotionModifier.new()
+		_locomotion_modifier.name = "PlayerLocomotionModifier"
+		_skeleton.add_child(_locomotion_modifier)
 		_rider_pose_modifier = RiderPoseModifier.new()
 		_rider_pose_modifier.name = "RiderPoseModifier"
 		_skeleton.add_child(_rider_pose_modifier)
@@ -443,6 +460,7 @@ func _physics_process(delta: float) -> void:
 
 	if is_class_selector_open:
 		_cancel_class_actions()
+		_update_locomotion_modifier(delta)
 		_update_rider_pose_modifier()
 		_update_aim_camera(delta)
 		if not is_on_floor():
@@ -522,6 +540,7 @@ func _physics_process(delta: float) -> void:
 
 	if is_meditating:
 		_process_meditation(delta)
+		_update_locomotion_modifier(delta)
 		_update_rider_pose_modifier()
 		_update_aim_camera(delta)
 		velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
@@ -577,23 +596,55 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, target_vel.x, accel_rate * delta)
 		velocity.z = move_toward(velocity.z, target_vel.z, accel_rate * delta)
 	else:
-		velocity.x = move_toward(velocity.x, target_vel.x, acceleration * delta)
-		velocity.z = move_toward(velocity.z, target_vel.z, acceleration * delta)
+		var on_floor_now: bool = is_on_floor()
+		if not on_floor_now:
+			_last_air_vel_y = minf(_last_air_vel_y, velocity.y)
+		var has_move_input: bool = move_dir.length_squared() > 0.001
+
+		if has_move_input and not is_blocking and not _is_first_person_view():
+			var cur_fwd: Vector3 = -model_pivot.global_transform.basis.z
+			cur_fwd.y = 0.0
+			cur_fwd = cur_fwd.normalized() if cur_fwd.length_squared() > 0.0001 else Vector3.FORWARD
+			var move_dir_n: Vector3 = move_dir.normalized()
+			var align: float = clampf((cur_fwd.dot(move_dir_n) + 1.0) * 0.5, 0.0, 1.0)
+			target_vel *= lerpf(0.76, 1.0, align)
+
+		var vel_rate: float = air_control_rate if not on_floor_now else (ground_accel_rate if has_move_input else ground_decel_rate)
+		var vel_alpha: float = 1.0 - exp(-vel_rate * delta)
+		velocity.x = lerpf(velocity.x, target_vel.x, vel_alpha)
+		velocity.z = lerpf(velocity.z, target_vel.z, vel_alpha)
+		if not has_move_input and (velocity.x * velocity.x + velocity.z * velocity.z) < 0.0004:
+			velocity.x = 0.0
+			velocity.z = 0.0
 
 		if is_blocking or _is_first_person_view():
-			var look_dir := -cam_forward
+			var look_dir: Vector3 = -cam_forward
 			if look_dir.length_squared() > 0.001:
-				var look_yaw := atan2(-look_dir.x, -look_dir.z)
-				var aim_turn := turn_speed * (2.6 if _is_first_person_view() else 1.8)
-				model_pivot.rotation.y = lerp_angle(model_pivot.rotation.y, look_yaw, minf(1.0, aim_turn * delta))
-		elif move_dir.length_squared() > 0.001:
-			var target_yaw := atan2(-move_dir.x, -move_dir.z)
-			model_pivot.rotation.y = lerp_angle(model_pivot.rotation.y, target_yaw, minf(1.0, turn_speed * delta))
+				var look_yaw: float = atan2(-look_dir.x, -look_dir.z)
+				var aim_turn: float = turn_speed * (2.6 if _is_first_person_view() else 1.9)
+				_loco_steer_yaw = angle_difference(model_pivot.rotation.y, look_yaw)
+				model_pivot.rotation.y = lerp_angle(model_pivot.rotation.y, look_yaw, 1.0 - exp(-aim_turn * delta))
+			else:
+				_loco_steer_yaw = 0.0
+		elif has_move_input:
+			var target_yaw: float = atan2(-move_dir.x, -move_dir.z)
+			var speed_t: float = clampf(Vector2(velocity.x, velocity.z).length() / maxf(sprint_speed, 0.1), 0.0, 1.0)
+			var eff_turn: float = lerpf(turn_speed * 1.15, turn_speed * 0.88, speed_t)
+			_loco_steer_yaw = angle_difference(model_pivot.rotation.y, target_yaw)
+			model_pivot.rotation.y = lerp_angle(model_pivot.rotation.y, target_yaw, 1.0 - exp(-eff_turn * delta))
+		else:
+			_loco_steer_yaw = 0.0
 
 	move_and_slide()
+	if is_on_floor():
+		if not _was_grounded_loco and not is_mounted and _locomotion_modifier != null and _last_air_vel_y < -2.2:
+			_locomotion_modifier.trigger_landing_impact(-_last_air_vel_y)
+		_last_air_vel_y = 0.0
+	_was_grounded_loco = is_on_floor()
 	_sync_mounted_horse_now(false)
 	if is_mounted and mounted_horse != null and is_instance_valid(mounted_horse) and mounted_horse.has_method("set_rider_motion"):
 		mounted_horse.set_rider_motion(steer_angle, velocity, is_on_floor())
+	_update_locomotion_modifier(delta)
 	_update_rider_pose_modifier()
 	_update_aim_camera(delta)
 	_update_first_person_rig(delta)
@@ -1235,6 +1286,8 @@ func _update_footsteps(delta: float) -> void:
 				_play_footstep()
 				if is_mounted:
 					_step_timer = lerpf(0.46, 0.23, clampf(horiz_speed / maxf(mounted_sprint_speed, 0.1), 0.0, 1.0))
+				elif _current_anim in ["Walk", "Run"] and _anim_player != null:
+					_step_timer = clampf((_anim_player.current_animation_length * 0.5) / maxf(_anim_player.speed_scale, 0.5), 0.24, 0.68)
 				else:
 					_step_timer = run_step_interval if horiz_speed > walk_speed + 0.6 else walk_step_interval
 		else:
@@ -3150,52 +3203,142 @@ func _update_rider_pose_modifier() -> void:
 		_rider_pose_modifier.speed_ratio = 0.0
 
 
+func _update_locomotion_modifier(delta: float) -> void:
+	if _locomotion_modifier == null:
+		return
+	var dt: float = maxf(delta, 0.0001)
+	var cur_hvel: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
+	var accel_vec: Vector3 = (cur_hvel - _prev_horiz_vel) / dt
+	var fwd: Vector3 = -model_pivot.global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length_squared() > 0.0001 else Vector3.FORWARD
+	var right: Vector3 = model_pivot.global_transform.basis.x
+	right.y = 0.0
+	right = right.normalized() if right.length_squared() > 0.0001 else Vector3.RIGHT
+
+	var raw_fwd_accel: float = accel_vec.dot(fwd)
+	var raw_turn_rate: float = angle_difference(_prev_facing_yaw, model_pivot.rotation.y) / dt
+	var damp: float = 1.0 - exp(-10.0 * dt)
+	_smoothed_forward_accel = lerpf(_smoothed_forward_accel, raw_fwd_accel, damp)
+	_smoothed_turn_rate = lerpf(_smoothed_turn_rate, raw_turn_rate, damp)
+
+	var horiz_speed: float = cur_hvel.length()
+	var stride_phase: float = 0.0
+	if _anim_player != null and _current_anim in ["Walk", "Run"]:
+		var anim_len: float = maxf(_anim_player.current_animation_length, 0.001)
+		stride_phase = (_anim_player.current_animation_position / anim_len) * TAU
+
+	_locomotion_modifier.speed_ratio = clampf(horiz_speed / maxf(sprint_speed, 0.1), 0.0, 1.25)
+	_locomotion_modifier.forward_accel = _smoothed_forward_accel
+	_locomotion_modifier.turn_rate = _smoothed_turn_rate
+	_locomotion_modifier.steer_look_yaw = _loco_steer_yaw
+	_locomotion_modifier.local_strafe = clampf(cur_hvel.dot(right) / maxf(walk_speed, 0.1), -1.0, 1.0)
+	_locomotion_modifier.vertical_vel = velocity.y
+	_locomotion_modifier.is_on_floor = is_on_floor()
+	_locomotion_modifier.is_mounted = is_mounted
+	_locomotion_modifier.is_meditating = is_meditating
+	_locomotion_modifier.is_dead = (health <= 0)
+	_locomotion_modifier.upper_body_busy = is_blocking or _is_attacking or is_drawing_bow or is_charging_magic or is_hunter_aiming
+	_locomotion_modifier.has_shield = (
+		current_class == "warrior"
+		and current_shield_id != "none"
+		and not (current_weapon_id in TWO_HANDED_WEAPONS)
+	)
+	_locomotion_modifier.has_two_handed = (current_weapon_id in TWO_HANDED_WEAPONS)
+	_locomotion_modifier.stride_phase = stride_phase
+
+	_prev_horiz_vel = cur_hvel
+	_prev_facing_yaw = model_pivot.rotation.y
+
+
 func _update_animation() -> void:
 	if _anim_player == null:
 		return
 
 	if is_blocking:
+		_anim_speed_scale_smooth = 1.0
 		_anim_player.speed_scale = 1.0
 		_play_anim("Block", 0.04)
 		return
 
 	if _is_attacking:
+		_anim_speed_scale_smooth = 1.0
 		_anim_player.speed_scale = 1.0
 		return
 
 	if is_drawing_bow or is_hunter_aiming:
+		_anim_speed_scale_smooth = 1.0
 		_anim_player.speed_scale = 1.0
 		_play_anim("BowDraw", 0.08)
 		return
 
 	if is_charging_magic:
+		_anim_speed_scale_smooth = 1.0
 		_anim_player.speed_scale = 1.0
 		_play_anim("MageCharge", 0.10)
 		return
 
 	if is_meditating:
+		_anim_speed_scale_smooth = 1.0
 		_anim_player.speed_scale = 1.0
 		_play_anim("Meditate", 0.18)
 		return
 
 	if is_mounted:
+		_anim_speed_scale_smooth = 0.65
 		_play_anim("Idle", 0.16)
 		_anim_player.speed_scale = 0.65
 		return
 
-	_anim_player.speed_scale = 1.0
-
 	if not is_on_floor():
-		_play_anim("Jump", 0.12)
+		_anim_speed_scale_smooth = 1.0
+		_anim_player.speed_scale = 1.0
+		_play_anim("Jump", 0.10)
 		return
 
-	var horiz_speed := Vector2(velocity.x, velocity.z).length()
-	if horiz_speed > walk_speed + 0.6:
-		_play_anim("Run", 0.16)
-	elif horiz_speed > 0.25:
-		_play_anim("Walk", 0.16)
+	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
+	var run_enter: float = walk_speed + 0.75
+	var run_exit: float = walk_speed + 0.35
+	var walk_enter: float = 0.28
+	var walk_exit: float = 0.16
+
+	var next_anim: String = "Idle"
+	if _current_anim == "Run":
+		if horiz_speed > run_exit:
+			next_anim = "Run"
+		elif horiz_speed > walk_exit:
+			next_anim = "Walk"
+	elif _current_anim == "Walk":
+		if horiz_speed > run_enter:
+			next_anim = "Run"
+		elif horiz_speed > walk_exit:
+			next_anim = "Walk"
 	else:
-		_play_anim("Idle", 0.16)
+		if horiz_speed > run_enter:
+			next_anim = "Run"
+		elif horiz_speed > walk_enter:
+			next_anim = "Walk"
+
+	if next_anim != _current_anim:
+		var prev_anim: String = _current_anim
+		var blend: float = 0.14 if prev_anim == "Jump" else 0.20
+		var phase_lock: bool = (prev_anim == "Walk" and next_anim == "Run") or (prev_anim == "Run" and next_anim == "Walk")
+		var norm_phase: float = 0.0
+		if phase_lock:
+			norm_phase = _anim_player.current_animation_position / maxf(_anim_player.current_animation_length, 0.001)
+		_play_anim(next_anim, blend)
+		if phase_lock and _anim_player.has_animation(next_anim):
+			var next_len: float = _anim_player.get_animation(next_anim).length
+			_anim_player.seek(norm_phase * next_len, false)
+
+	var target_scale: float = 1.0
+	if next_anim == "Walk":
+		target_scale = clampf(horiz_speed / 2.55, 0.62, 1.55)
+	elif next_anim == "Run":
+		target_scale = clampf(horiz_speed / 5.45, 0.82, 1.38)
+	var dt: float = maxf(get_physics_process_delta_time(), 0.0001)
+	_anim_speed_scale_smooth = lerpf(_anim_speed_scale_smooth, target_scale, 1.0 - exp(-12.0 * dt))
+	_anim_player.speed_scale = _anim_speed_scale_smooth
 
 
 func _play_anim(anim_name: String, blend: float) -> void:
