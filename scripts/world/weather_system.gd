@@ -11,9 +11,11 @@ enum WeatherState {
 	WINDY_OVERCAST = 1,
 	LIGHT_RAIN = 2,
 	STORM = 3,
+	SNOWFALL = 4,
 }
 
 const OPAQUE_WIND_SHADER: Shader = preload("res://assets/shaders/foliage_wind.gdshader")
+const CUTOUT_WIND_SHADER: Shader = preload("res://assets/shaders/foliage_wind_cutout.gdshader")
 const RAIN_AUDIO_STREAM: AudioStream = preload("res://assets/audio/ambient_rain.wav")
 const THUNDER_AUDIO_STREAM: AudioStream = preload("res://assets/audio/ambient_thunder.wav")
 
@@ -35,6 +37,7 @@ const PRESETS: Array[Dictionary] = [
 		"cloud_coverage": 0.34,
 		"cloud_darkness": 0.0,
 		"rain": 0.0,
+		"snow": 0.0,
 		"rain_db": -60.0,
 		"wind_db": -10.0,
 		"bird_db": -10.0,
@@ -57,6 +60,7 @@ const PRESETS: Array[Dictionary] = [
 		"cloud_coverage": 0.74,
 		"cloud_darkness": 0.42,
 		"rain": 0.0,
+		"snow": 0.0,
 		"rain_db": -60.0,
 		"wind_db": -5.5,
 		"bird_db": -16.0,
@@ -79,6 +83,7 @@ const PRESETS: Array[Dictionary] = [
 		"cloud_coverage": 0.86,
 		"cloud_darkness": 0.66,
 		"rain": 0.62,
+		"snow": 0.0,
 		"rain_db": -11.0,
 		"wind_db": -7.0,
 		"bird_db": -28.0,
@@ -101,10 +106,34 @@ const PRESETS: Array[Dictionary] = [
 		"cloud_coverage": 0.95,
 		"cloud_darkness": 0.92,
 		"rain": 1.0,
+		"snow": 0.0,
 		"rain_db": -5.0,
 		"wind_db": -3.0,
 		"bird_db": -42.0,
 		"leaf_ratio": 1.0,
+	},
+	{
+		"name": "Snowfall",
+		"duration_min": 55.0,
+		"duration_max": 85.0,
+		"sun_energy": 0.68,
+		"sun_color": Color(0.84, 0.90, 0.98),
+		"sky_top": Color(0.32, 0.39, 0.48),
+		"sky_horizon": Color(0.72, 0.77, 0.84),
+		"fog_begin": 11.0,
+		"fog_end": 36.0,
+		"fog_density": 0.92,
+		"fog_color": Color(0.68, 0.74, 0.82),
+		"wind_strength": 0.52,
+		"wind_speed": 1.45,
+		"cloud_coverage": 0.88,
+		"cloud_darkness": 0.24,
+		"rain": 0.0,
+		"snow": 1.0,
+		"rain_db": -60.0,
+		"wind_db": -8.0,
+		"bird_db": -32.0,
+		"leaf_ratio": 0.14,
 	},
 ]
 
@@ -120,6 +149,8 @@ var current_cloud_coverage: float = 0.34
 var current_cloud_darkness: float = 0.0
 var current_rain: float = 0.0
 var current_wetness: float = 0.0
+var current_snow: float = 0.0
+var current_snow_accumulation: float = 0.0
 
 var _target_speed: float = 0.14
 var _state_timer: float = 75.0
@@ -158,6 +189,8 @@ var _wind_materials: Array[ShaderMaterial] = []
 var _shared_convert_cache: Dictionary = {}
 var _rain_particles: GPUParticles3D = null
 var _rain_process: ParticleProcessMaterial = null
+var _snow_particles: GPUParticles3D = null
+var _snow_process: ParticleProcessMaterial = null
 var _leaf_particles: GPUParticles3D = null
 var _leaf_process: ParticleProcessMaterial = null
 var _indoor_muffle: float = 0.0
@@ -166,6 +199,8 @@ var _last_applied_cloud_cov: float = -1.0
 var _last_applied_cloud_dark: float = -1.0
 var _last_applied_rain: float = -1.0
 var _last_applied_wetness: float = -1.0
+var _last_applied_snow: float = -1.0
+var _last_applied_snow_acc: float = -1.0
 var _last_applied_flash: float = -1.0
 var _sky_update_accum: float = 0.25
 var _last_sky_top: Color = Color(-1.0, -1.0, -1.0)
@@ -231,15 +266,19 @@ func _convert_subtree_to_wind(node: Node, sway: float, flutter: float, height_sc
 				if not (active_mat is StandardMaterial3D):
 					continue
 				var std_mat := active_mat as StandardMaterial3D
-				if std_mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				var is_cutout := std_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				if std_mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and not is_cutout:
 					continue
 
-				var key := "%d_%s_%s" % [std_mat.get_instance_id(), str(sway), str(height_scale)]
+				var arrays := mi.mesh.surface_get_arrays(surf_idx)
+				var has_uv2 := arrays.size() > Mesh.ARRAY_TEX_UV2 and arrays[Mesh.ARRAY_TEX_UV2] is PackedVector2Array and not (arrays[Mesh.ARRAY_TEX_UV2] as PackedVector2Array).is_empty()
+				var has_col := arrays.size() > Mesh.ARRAY_COLOR and arrays[Mesh.ARRAY_COLOR] is PackedColorArray and not (arrays[Mesh.ARRAY_COLOR] as PackedColorArray).is_empty()
+				var key := "%d_%s_%s_%d_%d_%d" % [std_mat.get_instance_id(), str(sway), str(height_scale), int(is_cutout), int(has_uv2), int(has_col)]
 				var smat: ShaderMaterial
 				if _shared_convert_cache.has(key):
 					smat = _shared_convert_cache[key] as ShaderMaterial
 				else:
-					smat = _build_wind_material_from_std(std_mat, sway, flutter, height_scale)
+					smat = _build_wind_material_from_std(std_mat, sway, flutter, height_scale, is_cutout, has_uv2, has_col)
 					_shared_convert_cache[key] = smat
 				mi.set_surface_override_material(surf_idx, smat)
 				if not seen.has(smat):
@@ -250,12 +289,22 @@ func _convert_subtree_to_wind(node: Node, sway: float, flutter: float, height_sc
 		_convert_subtree_to_wind(child, sway, flutter, height_scale, seen)
 
 
-func _build_wind_material_from_std(sm: StandardMaterial3D, sway: float, flutter: float, height_scale: float) -> ShaderMaterial:
+func _build_wind_material_from_std(
+	sm: StandardMaterial3D,
+	sway: float,
+	flutter: float,
+	height_scale: float,
+	is_cutout: bool = false,
+	has_uv2: bool = false,
+	has_col: bool = false
+) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
-	mat.shader = OPAQUE_WIND_SHADER
+	mat.shader = CUTOUT_WIND_SHADER if is_cutout else OPAQUE_WIND_SHADER
 	mat.set_shader_parameter("albedo_color", sm.albedo_color)
 	if sm.albedo_texture != null:
 		mat.set_shader_parameter("albedo_texture", sm.albedo_texture)
+	if is_cutout:
+		mat.set_shader_parameter("alpha_scissor_threshold", sm.alpha_scissor_threshold)
 	mat.set_shader_parameter("metallic", sm.metallic)
 	mat.set_shader_parameter("specular", sm.metallic_specular)
 	if sm.metallic_texture != null:
@@ -272,9 +321,16 @@ func _build_wind_material_from_std(sm: StandardMaterial3D, sway: float, flutter:
 	mat.set_shader_parameter("uv1_offset", sm.uv1_offset)
 
 	var is_bark := sm.resource_name.to_lower().contains("bark")
+	var is_foliage := (not is_bark) and (is_cutout or sm.resource_name.to_lower().contains("foliage"))
 	mat.set_shader_parameter("wind_sway_amount", sway)
 	mat.set_shader_parameter("wind_leaf_flutter", 0.0 if is_bark else flutter)
 	mat.set_shader_parameter("wind_height_scale", height_scale)
+	mat.set_shader_parameter("use_vertex_wind_weights", has_uv2)
+	mat.set_shader_parameter("use_vertex_ao", has_col)
+	mat.set_shader_parameter("is_foliage_surface", is_foliage)
+	mat.set_shader_parameter("interaction_scale", 1.0)
+	mat.set_shader_parameter("snow_receptivity", 1.0)
+	mat.set_shader_parameter("backlight_strength", 0.34 if is_foliage else 0.0)
 	return mat
 
 
@@ -337,6 +393,55 @@ func _build_particles() -> void:
 	_rain_particles.emitting = false
 	_rain_particles.position = Vector3(0.0, 12.0, 0.0)
 	add_child(_rain_particles)
+
+	# Soft drifting snowfall particles (active only during Snowfall preset)
+	var snow_quad := QuadMesh.new()
+	snow_quad.size = Vector2(0.095, 0.095)
+	var snow_mat := StandardMaterial3D.new()
+	snow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	snow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	snow_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	snow_mat.albedo_color = Color(0.94, 0.97, 1.0, 0.85)
+	var snow_grad := Gradient.new()
+	snow_grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	snow_grad.colors = PackedColorArray([Color(1.0, 1.0, 1.0, 1.0), Color(0.95, 0.98, 1.0, 0.85), Color(1.0, 1.0, 1.0, 0.0)])
+	var snow_tex := GradientTexture2D.new()
+	snow_tex.width = 32
+	snow_tex.height = 32
+	snow_tex.fill = GradientTexture2D.FILL_RADIAL
+	snow_tex.fill_from = Vector2(0.5, 0.5)
+	snow_tex.fill_to = Vector2(0.5, 0.0)
+	snow_tex.gradient = snow_grad
+	snow_mat.albedo_texture = snow_tex
+	snow_quad.material = snow_mat
+
+	_snow_process = ParticleProcessMaterial.new()
+	_snow_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	_snow_process.emission_box_extents = Vector3(16.0, 0.8, 16.0)
+	_snow_process.direction = Vector3(0.22, -1.0, 0.14)
+	_snow_process.spread = 22.0
+	_snow_process.initial_velocity_min = 1.2
+	_snow_process.initial_velocity_max = 2.4
+	_snow_process.gravity = Vector3(0.0, -1.35, 0.0)
+	_snow_process.scale_min = 0.65
+	_snow_process.scale_max = 1.45
+	_snow_process.turbulence_enabled = true
+	_snow_process.turbulence_noise_strength = 1.25
+	_snow_process.turbulence_noise_scale = 2.5
+	_snow_process.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
+
+	_snow_particles = GPUParticles3D.new()
+	_snow_particles.name = "SnowParticles"
+	_snow_particles.amount = 720
+	_snow_particles.lifetime = 5.2
+	_snow_particles.preprocess = 1.2
+	_snow_particles.collision_base_size = 0.06
+	_snow_particles.visibility_aabb = AABB(Vector3(-22.0, -16.0, -22.0), Vector3(44.0, 20.0, 44.0))
+	_snow_particles.process_material = _snow_process
+	_snow_particles.draw_pass_1 = snow_quad
+	_snow_particles.emitting = false
+	_snow_particles.position = Vector3(0.0, 11.5, 0.0)
+	add_child(_snow_particles)
 
 	# Tumbling wind-blown woodland leaves
 	var leaf_quad := QuadMesh.new()
@@ -414,6 +519,8 @@ func set_weather(state_index: int, immediate: bool = false) -> void:
 		current_cloud_darkness = float(p["cloud_darkness"])
 		current_rain = float(p["rain"])
 		current_wetness = clampf(current_rain * 1.15, 0.0, 1.0)
+		current_snow = float(p.get("snow", 0.0))
+		current_snow_accumulation = clampf(current_snow * 0.92, 0.0, 1.0)
 		_cur_rain_db = float(p["rain_db"])
 		_cur_wind_db = float(p["wind_db"])
 		_cur_bird_db = float(p["bird_db"])
@@ -470,6 +577,13 @@ func _process(delta: float) -> void:
 		current_wetness = move_toward(current_wetness, target_wet, (0.055 + current_rain * 0.075) * manual_fast * delta)
 	else:
 		current_wetness = move_toward(current_wetness, 0.0, 0.03 * (2.5 if _target_speed > 0.25 else 1.0) * delta)
+	current_snow = lerpf(current_snow, float(p.get("snow", 0.0)), k)
+	if current_snow > 0.05:
+		var target_snow := clampf(current_snow * 1.05, 0.0, 1.0)
+		current_snow_accumulation = move_toward(current_snow_accumulation, target_snow, (0.042 + current_snow * 0.065) * manual_fast * delta)
+	else:
+		var melt_mult := 2.8 if current_rain > 0.2 else (2.4 if _target_speed > 0.25 else 1.0)
+		current_snow_accumulation = move_toward(current_snow_accumulation, 0.0, 0.025 * melt_mult * delta)
 	_cur_rain_db = lerpf(_cur_rain_db, float(p["rain_db"]), k)
 	_cur_wind_db = lerpf(_cur_wind_db, float(p["wind_db"]), k)
 	_cur_bird_db = lerpf(_cur_bird_db, float(p["bird_db"]), k)
@@ -556,6 +670,12 @@ func _apply_all(delta: float) -> void:
 	if absf(current_wetness - _last_applied_wetness) > 0.0005:
 		RenderingServer.global_shader_parameter_set(&"rain_wetness", current_wetness)
 		_last_applied_wetness = current_wetness
+	if absf(current_snow - _last_applied_snow) > 0.0005:
+		RenderingServer.global_shader_parameter_set(&"snow_intensity", current_snow)
+		_last_applied_snow = current_snow
+	if absf(current_snow_accumulation - _last_applied_snow_acc) > 0.0005:
+		RenderingServer.global_shader_parameter_set(&"snow_accumulation", current_snow_accumulation)
+		_last_applied_snow_acc = current_snow_accumulation
 	if absf(_lightning_flash - _last_applied_flash) > 0.0005:
 		RenderingServer.global_shader_parameter_set(&"lightning_flash", _lightning_flash)
 		_last_applied_flash = _lightning_flash
@@ -569,6 +689,16 @@ func _apply_all(delta: float) -> void:
 			_rain_particles.amount_ratio = clampf(current_rain, 0.12, 1.0)
 			var slant := current_wind_dir * live_wind_strength * 0.32
 			_rain_process.direction = Vector3(slant.x, -1.0, slant.y).normalized()
+
+	if _snow_particles != null and _snow_process != null:
+		if _player != null and is_instance_valid(_player):
+			_snow_particles.global_position = Vector3(_player.global_position.x, 11.5, _player.global_position.z)
+		var is_snowing := current_snow > 0.03
+		_snow_particles.emitting = is_snowing
+		if is_snowing:
+			_snow_particles.amount_ratio = clampf(current_snow, 0.12, 1.0)
+			var drift := current_wind_dir * live_wind_strength * 0.55
+			_snow_process.direction = Vector3(drift.x, -1.0, drift.y).normalized()
 
 	if _leaf_particles != null and _leaf_process != null:
 		_leaf_particles.amount_ratio = clampf(_cur_leaf_ratio, 0.12, 1.0)

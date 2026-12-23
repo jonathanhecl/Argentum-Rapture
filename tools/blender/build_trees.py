@@ -143,11 +143,83 @@ def _basis_from_dir(forward):
     return right, f, up
 
 
+# Per-tree anchor registry for exact parent->child WindMap (UV2) continuity
+_BRANCH_ANCHORS = []
+
+
+def _reset_branch_anchors():
+    _BRANCH_ANCHORS.clear()
+
+
+def _nearest_anchor_flex(pos, max_dist=1.8, fallback=0.12):
+    if not _BRANCH_ANCHORS:
+        return fallback
+    best_d2 = max_dist * max_dist
+    best_f = fallback
+    for ap, af in _BRANCH_ANCHORS:
+        d2 = (pos - ap).length_squared
+        if d2 < best_d2:
+            best_d2 = d2
+            best_f = af
+    return best_f
+
+
+def _get_wind_uv_layer(bm):
+    layer = bm.loops.layers.uv.get("WindMap")
+    if layer is None:
+        layer = bm.loops.layers.uv.new("WindMap")
+    return layer
+
+
+def _subdivide_branch(points, radii, extra=1):
+    """Smoothly subdivide branch points/radii so vertex wind/interaction bending arcs cleanly."""
+    if extra <= 0 or len(points) < 2:
+        return points, radii
+    out_p = [points[0]]
+    out_r = [radii[0]]
+    for i in range(len(points) - 1):
+        p0, p1 = points[i], points[i + 1]
+        r0, r1 = radii[i], radii[i + 1]
+        for s in range(1, extra + 1):
+            t = s / float(extra + 1)
+            out_p.append(p0.lerp(p1, t))
+            out_r.append(r0 + (r1 - r0) * t)
+        out_p.append(p1)
+        out_r.append(r1)
+    return out_p, out_r
+
+
 def add_branch_tube(bm, uv_layer, points, radii, mat_idx=0, sides=7, uv_v_scale=1.25, flare_base=False):
-    """Extrude a smooth tapered organic tube along `points` with matching `radii`."""
-    n_pts = len(points)
-    if n_pts < 2:
+    """Extrude a smooth tapered organic tube along `points` with matching `radii`, writing WindMap (UV2)."""
+    wind_uv = _get_wind_uv_layer(bm)
+    n_pts_raw = len(points)
+    if n_pts_raw < 2:
         return
+    # Ensure secondary/small branches have enough vertical segments to bend smoothly under wind/impacts
+    if n_pts_raw <= 3:
+        points, radii = _subdivide_branch(points, radii, extra=1)
+    n_pts = len(points)
+
+    is_trunk = (radii[0] >= 0.085 and points[0].z <= 0.15)
+    is_primary = (not is_trunk) and (radii[0] >= 0.048)
+
+    if is_trunk:
+        base_flex = 0.0
+        max_h = max(points[-1].z, 1.0)
+        flut_vals = [0.0] * n_pts
+        flex_vals = [((max(0.0, p.z) / max_h) ** 1.7) * 0.26 for p in points]
+    elif is_primary:
+        base_flex = _nearest_anchor_flex(points[0], max_dist=1.2, fallback=0.14)
+        flut_vals = [0.02 + 0.14 * (i / max(1, n_pts - 1)) for i in range(n_pts)]
+        flex_vals = [min(0.64, base_flex + 0.36 * ((i / max(1, n_pts - 1)) ** 1.15)) for i in range(n_pts)]
+    else:
+        base_flex = _nearest_anchor_flex(points[0], max_dist=1.2, fallback=0.28)
+        flut_vals = [0.06 + 0.32 * (i / max(1, n_pts - 1)) for i in range(n_pts)]
+        flex_vals = [min(0.86, base_flex + 0.42 * ((i / max(1, n_pts - 1)) ** 1.05)) for i in range(n_pts)]
+
+    for p, flx in zip(points, flex_vals):
+        _BRANCH_ANCHORS.append((p.copy(), flx))
+
     rings = []
     arc_len = 0.0
     prev_right = None
@@ -166,7 +238,6 @@ def add_branch_tube(bm, uv_layer, points, radii, mat_idx=0, sides=7, uv_v_scale=
         if prev_right is None:
             right, _, up = _basis_from_dir(tangent)
         else:
-            # Parallel transport to prevent ring twist
             right = (prev_right - tangent * prev_right.dot(tangent))
             if right.length < 1e-5:
                 right, _, up = _basis_from_dir(tangent)
@@ -183,11 +254,11 @@ def add_branch_tube(bm, uv_layer, points, radii, mat_idx=0, sides=7, uv_v_scale=
                 fl = 1.18 + 0.16 * math.cos(ang * 4.0)
             offset = (right * math.cos(ang) + up * math.sin(ang)) * (r * fl)
             ring.append(bm.verts.new(p + offset))
-        rings.append((ring, arc_len))
+        rings.append((ring, arc_len, flut_vals[i], flex_vals[i]))
 
     for i in range(n_pts - 1):
-        r0, v0 = rings[i]
-        r1, v1 = rings[i + 1]
+        r0, v0, wf0, fx0 = rings[i]
+        r1, v1, wf1, fx1 = rings[i + 1]
         v_uv0 = v0 * uv_v_scale
         v_uv1 = v1 * uv_v_scale
         for s in range(sides):
@@ -203,15 +274,20 @@ def add_branch_tube(bm, uv_layer, points, radii, mat_idx=0, sides=7, uv_v_scale=
                 loops[1][uv_layer].uv = (u1, v_uv0)
                 loops[2][uv_layer].uv = (u1, v_uv1)
                 loops[3][uv_layer].uv = (u0, v_uv1)
+                loops[0][wind_uv].uv = (wf0, fx0)
+                loops[1][wind_uv].uv = (wf0, fx0)
+                loops[2][wind_uv].uv = (wf1, fx1)
+                loops[3][wind_uv].uv = (wf1, fx1)
             except ValueError:
                 pass
 
-    # Cap tip cleanly to avoid open holes
     if radii[-1] > 0.008:
         try:
             tip_f = bm.faces.new(rings[-1][0])
             tip_f.material_index = mat_idx
             tip_f.smooth = True
+            for lp in tip_f.loops:
+                lp[wind_uv].uv = (flut_vals[-1], flex_vals[-1])
         except ValueError:
             pass
 
@@ -220,7 +296,10 @@ def add_foliage_card(
     bm, uv_layer, origin, forward, up_hint, width, length,
     mat_idx=1, camber=0.14, droop=0.06, roll=0.0, seg_u=2, seg_v=2,
 ):
-    """Add a gently arched 3D foliage spray card anchored at its stem base (UV V=0) -> tip (UV V=1)."""
+    """Add a gently arched 3D foliage spray card anchored at stem base (UV V=0) -> tip (UV V=1)."""
+    wind_uv = _get_wind_uv_layer(bm)
+    base_flex = _nearest_anchor_flex(origin, max_dist=1.8, fallback=0.45)
+
     f = forward.normalized()
     u_ref = up_hint.normalized()
     if abs(f.dot(u_ref)) > 0.96:
@@ -238,20 +317,22 @@ def add_foliage_card(
         row = []
         for iu in range(seg_u + 1):
             u = iu / seg_u
-            su = (u - 0.5) * 2.0  # -1..1
-            # Slight dome camber across width + natural arch/droop along length
+            su = (u - 0.5) * 2.0
             z_arch = camber * (1.0 - su * su) * math.sin(v * math.pi) * width * 0.55
             z_droop = -droop * (v * v) * length
             pos = origin + right * (su * width * 0.5) + f * (v * length) + up * (z_arch + z_droop)
-            row.append((bm.verts.new(pos), u, v))
+            # Stem base locked tightly to branch; tips & outer edges flutter naturally
+            wf = min(1.0, 0.08 + 0.84 * (v ** 0.95) + 0.12 * abs(su) * v)
+            fx = min(1.0, base_flex + 0.16 * v)
+            row.append((bm.verts.new(pos), u, v, wf, fx))
         grid.append(row)
 
     for iv in range(seg_v):
         for iu in range(seg_u):
-            v00, u00, tv00 = grid[iv][iu]
-            v10, u10, tv10 = grid[iv][iu + 1]
-            v11, u11, tv11 = grid[iv + 1][iu + 1]
-            v01, u01, tv01 = grid[iv + 1][iu]
+            v00, u00, tv00, wf00, fx00 = grid[iv][iu]
+            v10, u10, tv10, wf10, fx10 = grid[iv][iu + 1]
+            v11, u11, tv11, wf11, fx11 = grid[iv + 1][iu + 1]
+            v01, u01, tv01, wf01, fx01 = grid[iv + 1][iu]
             face = bm.faces.new((v00, v10, v11, v01))
             face.material_index = mat_idx
             face.smooth = True
@@ -259,6 +340,10 @@ def add_foliage_card(
             face.loops[1][uv_layer].uv = (u10, tv10)
             face.loops[2][uv_layer].uv = (u11, tv11)
             face.loops[3][uv_layer].uv = (u01, tv01)
+            face.loops[0][wind_uv].uv = (wf00, fx00)
+            face.loops[1][wind_uv].uv = (wf10, fx10)
+            face.loops[2][wind_uv].uv = (wf11, fx11)
+            face.loops[3][wind_uv].uv = (wf01, fx01)
 
 
 def add_crossed_spray_cluster(
@@ -282,9 +367,12 @@ def add_crossed_spray_cluster(
 
 def add_hanging_curtain_card(
     bm, uv_layer, anchor, outward_dir, width, drop_len, mat_idx=1,
-    arch_out=0.28, sway_x=0.06, roll=0.0, seg_u=2, seg_v=4,
+    arch_out=0.28, sway_x=0.06, roll=0.0, seg_u=2, seg_v=5,
 ):
     """Vertical drooping curtain ribbon anchored at TOP (UV V=1.0), hanging down to V=0.0."""
+    wind_uv = _get_wind_uv_layer(bm)
+    base_flex = _nearest_anchor_flex(anchor, max_dist=1.6, fallback=0.45)
+
     out = Vector((outward_dir.x, outward_dir.y, 0.0))
     if out.length < 1e-4:
         out = Vector((1.0, 0.0, 0.0))
@@ -297,9 +385,8 @@ def add_hanging_curtain_card(
 
     grid = []
     for iv in range(seg_v + 1):
-        t = iv / seg_v  # 0 at top anchor -> 1 at bottom tip
+        t = iv / seg_v
         uv_v = 1.0 - t
-        # Graceful outward arch near top, straightening vertically as gravity takes over
         radial_shift = arch_out * (1.0 - (1.0 - t) ** 2.2)
         z_shift = -drop_len * t
         sway = math.sin(t * math.pi * 1.35) * sway_x
@@ -309,15 +396,17 @@ def add_hanging_curtain_card(
             su = (u - 0.5) * 2.0
             cup = 0.08 * width * (1.0 - su * su)
             pos = anchor + out * (radial_shift + cup) + tangent * (su * width * 0.5 + sway) + Vector((0.0, 0.0, z_shift))
-            row.append((bm.verts.new(pos), u, uv_v))
+            wf = min(1.0, 0.04 + 0.96 * (t ** 1.05))
+            fx = min(1.0, base_flex + (1.0 - base_flex) * (t ** 0.92))
+            row.append((bm.verts.new(pos), u, uv_v, wf, fx))
         grid.append(row)
 
     for iv in range(seg_v):
         for iu in range(seg_u):
-            v00, u00, tv00 = grid[iv][iu]
-            v10, u10, tv10 = grid[iv][iu + 1]
-            v11, u11, tv11 = grid[iv + 1][iu + 1]
-            v01, u01, tv01 = grid[iv + 1][iu]
+            v00, u00, tv00, wf00, fx00 = grid[iv][iu]
+            v10, u10, tv10, wf10, fx10 = grid[iv][iu + 1]
+            v11, u11, tv11, wf11, fx11 = grid[iv + 1][iu + 1]
+            v01, u01, tv01, wf01, fx01 = grid[iv + 1][iu]
             face = bm.faces.new((v00, v01, v11, v10))
             face.material_index = mat_idx
             face.smooth = True
@@ -325,10 +414,16 @@ def add_hanging_curtain_card(
             face.loops[1][uv_layer].uv = (u01, tv01)
             face.loops[2][uv_layer].uv = (u11, tv11)
             face.loops[3][uv_layer].uv = (u10, tv10)
+            face.loops[0][wind_uv].uv = (wf00, fx00)
+            face.loops[1][wind_uv].uv = (wf01, fx01)
+            face.loops[2][wind_uv].uv = (wf11, fx11)
+            face.loops[3][wind_uv].uv = (wf10, fx10)
 
 
 def add_trunk_ivy_wrap(bm, uv_layer, trunk_pts, trunk_radii, mat_idx=2, z_min=0.05, z_max=2.55, strips=3):
     """Wrap curved leafy ivy strips spiraling tightly around the lower trunk."""
+    wind_uv = _get_wind_uv_layer(bm)
+    max_h = max(trunk_pts[-1].z, 1.0)
     for s_idx in range(strips):
         base_ang = s_idx * (2.0 * math.pi / strips) + 0.35
         rows = []
@@ -336,7 +431,6 @@ def add_trunk_ivy_wrap(bm, uv_layer, trunk_pts, trunk_radii, mat_idx=2, z_min=0.
         for k in range(steps + 1):
             t = k / steps
             z = z_min + (z_max - z_min) * t
-            # Interpolate trunk center & radius at z
             cx, cy, rr = trunk_pts[0].x, trunk_pts[0].y, trunk_radii[0]
             for i in range(len(trunk_pts) - 1):
                 if trunk_pts[i].z <= z <= trunk_pts[i + 1].z:
@@ -350,21 +444,23 @@ def add_trunk_ivy_wrap(bm, uv_layer, trunk_pts, trunk_radii, mat_idx=2, z_min=0.
             center = Vector((cx + math.cos(ang) * rad, cy + math.sin(ang) * rad, z))
             tang = Vector((-math.sin(ang), math.cos(ang), 0.0))
             width = 0.38 * (1.0 - 0.18 * t)
+            t_flex = ((max(0.0, z) / max_h) ** 1.7) * 0.26
             row = []
             for iu in range(3):
                 u = iu / 2.0
                 su = (u - 0.5) * 2.0
                 bulge = Vector((math.cos(ang), math.sin(ang), 0.0)) * (0.045 * (1.0 - su * su))
                 pos = center + tang * (su * width * 0.5) + bulge
-                row.append((bm.verts.new(pos), u, t))
+                wf = 0.04 + 0.22 * abs(su)
+                row.append((bm.verts.new(pos), u, t, wf, t_flex))
             rows.append(row)
 
         for k in range(steps):
             for iu in range(2):
-                v00, u00, tv00 = rows[k][iu]
-                v10, u10, tv10 = rows[k][iu + 1]
-                v11, u11, tv11 = rows[k + 1][iu + 1]
-                v01, u01, tv01 = rows[k + 1][iu]
+                v00, u00, tv00, wf00, fx00 = rows[k][iu]
+                v10, u10, tv10, wf10, fx10 = rows[k][iu + 1]
+                v11, u11, tv11, wf11, fx11 = rows[k + 1][iu + 1]
+                v01, u01, tv01, wf01, fx01 = rows[k + 1][iu]
                 f = bm.faces.new((v00, v10, v11, v01))
                 f.material_index = mat_idx
                 f.smooth = True
@@ -372,6 +468,10 @@ def add_trunk_ivy_wrap(bm, uv_layer, trunk_pts, trunk_radii, mat_idx=2, z_min=0.
                 f.loops[1][uv_layer].uv = (u10, tv10)
                 f.loops[2][uv_layer].uv = (u11, tv11)
                 f.loops[3][uv_layer].uv = (u01, tv01)
+                f.loops[0][wind_uv].uv = (wf00, fx00)
+                f.loops[1][wind_uv].uv = (wf10, fx10)
+                f.loops[2][wind_uv].uv = (wf11, fx11)
+                f.loops[3][wind_uv].uv = (wf01, fx01)
 
 
 def sample_curve(p0, p1, p2, p3, n):
@@ -383,11 +483,74 @@ def sample_curve(p0, p1, p2, p3, n):
     return pts
 
 
+def _bake_botanical_ao(bm):
+    """Bake radial+upward crown AO into COLOR_0 (RGB=(ao,ao,ao), A=1.0 strictly!).
+
+    Keeping A=1.0 preserves alphaMode=MASK cleanly in raw glTF viewers while giving
+    both realistic self-shadowing and sky/snow exposure masks for Godot shaders.
+    """
+    col_layer = bm.loops.layers.color.get("Color")
+    if col_layer is None:
+        col_layer = bm.loops.layers.color.new("Color")
+
+    fol_verts = set()
+    for f in bm.faces:
+        if f.material_index > 0:
+            for v in f.verts:
+                fol_verts.add(v)
+    if not fol_verts:
+        for f in bm.faces:
+            for lp in f.loops:
+                lp[col_layer] = (1.0, 1.0, 1.0, 1.0)
+        return
+
+    xs = [v.co.x for v in fol_verts]
+    ys = [v.co.y for v in fol_verts]
+    zs = [v.co.z for v in fol_verts]
+    z_min_f, z_max_f = min(zs), max(zs)
+    cx = (min(xs) + max(xs)) * 0.5
+    cy = (min(ys) + max(ys)) * 0.5
+    cz = z_min_f + (z_max_f - z_min_f) * 0.48
+    rx = max(0.8, (max(xs) - min(xs)) * 0.5)
+    ry = max(0.8, (max(ys) - min(ys)) * 0.5)
+    rz = max(0.8, (z_max_f - z_min_f) * 0.52)
+
+    for f in bm.faces:
+        is_fol = (f.material_index > 0)
+        for lp in f.loops:
+            p = lp.vert.co
+            dx = (p.x - cx) / rx
+            dy = (p.y - cy) / ry
+            dz = (p.z - cz) / rz
+            dn = math.sqrt(dx * dx + dy * dy + dz * dz)
+            hz = max(0.0, min(1.0, (p.z - z_min_f) / max(0.5, z_max_f - z_min_f)))
+            if is_fol:
+                ao = 0.48 + 0.34 * min(1.1, dn) + 0.22 * hz
+                ao = max(0.46, min(1.0, ao))
+            else:
+                # Bark: slightly shadowed under canopy interior, exposed at base & outer limbs
+                in_canopy = max(0.0, min(1.0, (p.z - (z_min_f - 0.3)) / 0.9))
+                outer = min(1.0, math.hypot(dx, dy))
+                ao = 0.78 * (1.0 - in_canopy) + (0.52 + 0.32 * outer + 0.16 * hz) * in_canopy
+                ao = max(0.48, min(0.95, ao))
+            lp[col_layer] = (ao, ao, ao, 1.0)
+
+
 def finalize_tree_object(name, bm, materials, collection):
+    _bake_botanical_ao(bm)
     mesh = bpy.data.meshes.new(name + "_Mesh")
     bm.normal_update()
     bm.to_mesh(mesh)
     bm.free()
+
+    # Guarantee UVMap is active (TEXCOORD_0), WindMap is second (TEXCOORD_1), Color is active COLOR_0
+    if len(mesh.uv_layers) >= 1:
+        mesh.uv_layers[0].active = True
+        mesh.uv_layers[0].active_render = True
+    if mesh.color_attributes:
+        col_attr = mesh.color_attributes.get("Color") or mesh.color_attributes[0]
+        mesh.color_attributes.active_color = col_attr
+        mesh.color_attributes.render_color_index = list(mesh.color_attributes).index(col_attr)
 
     for m in materials:
         mesh.materials.append(m)
@@ -397,6 +560,7 @@ def finalize_tree_object(name, bm, materials, collection):
     obj = bpy.data.objects.new(name, mesh)
     collection.objects.link(obj)
     tris = sum(max(0, len(p.vertices) - 2) for p in mesh.polygons)
+    _reset_branch_anchors()
     return obj, tris
 
 
@@ -551,6 +715,9 @@ def build_sapling_green(col, mats):
         (Vector((-0.38, 0.14, 2.48)), -2.9, 1.12, 0.32, 1.28),
         (Vector((-0.62, 0.20, 3.08)), 2.4, 1.05, 0.42, 1.22),
         (Vector((-0.82, 0.23, 3.55)), -2.2, 0.82, 0.52, 1.10),
+        (Vector((0.08, 0.0, 2.65)), 0.85, 1.18, 0.38, 1.20),
+        (Vector((0.12, 0.0, 3.50)), -1.45, 0.96, 0.56, 1.12),
+        (Vector((-0.52, 0.16, 2.82)), -1.9, 0.85, 0.34, 1.08),
     ]
     for origin, az, blen, elev, csz in branch_specs:
         dv = Vector((math.cos(az) * math.cos(elev), math.sin(az) * math.cos(elev), math.sin(elev)))
@@ -720,16 +887,16 @@ def build_acacia_bipinnate(col, mats):
     trunk_r = [0.115 * (1.0 - 0.62 * (i / 7.0)) for i in range(8)]
     add_branch_tube(bm, uv, trunk_pts, trunk_r, mat_idx=0, sides=7, flare_base=True)
 
-    # Wide sweeping limbs & upper leader mimicking Ref #7 with airy lacy canopy volume
+    # Graceful arching umbrella limbs mimicking Ref #7 with airy lacy bipinnate crown
     limbs = [
-        (trunk_pts[3], Vector((-1.95, 0.35, 2.55)), Vector((-2.65, 0.45, 2.85)), 0.045, 4),
-        (trunk_pts[3], Vector((1.65, -0.35, 2.65)), Vector((2.75, -0.45, 3.15)), 0.045, 4),
-        (trunk_pts[4], Vector((-1.15, -1.35, 3.25)), Vector((-1.95, -1.85, 3.75)), 0.040, 4),
-        (trunk_pts[4], Vector((1.05, 1.25, 3.35)), Vector((1.85, 1.75, 3.95)), 0.040, 4),
-        (trunk_pts[5], Vector((-1.25, 0.85, 4.25)), Vector((-1.75, 1.15, 4.85)), 0.036, 3),
-        (trunk_pts[5], Vector((1.25, -0.65, 4.15)), Vector((1.78, -0.85, 4.65)), 0.036, 3),
-        (trunk_pts[6], Vector((0.25, -0.15, 4.75)), Vector((-0.35, 0.10, 5.55)), 0.032, 3),
-        (trunk_pts[7], Vector((-0.55, -0.45, 4.95)), Vector((0.45, 0.40, 5.45)), 0.028, 3),
+        (trunk_pts[3], Vector((-1.95, 0.35, 2.85)), Vector((-2.75, 0.45, 2.95)), 0.045, 4),
+        (trunk_pts[3], Vector((1.70, -0.35, 2.95)), Vector((2.75, -0.45, 3.15)), 0.045, 4),
+        (trunk_pts[4], Vector((-1.25, -1.45, 3.45)), Vector((-2.05, -1.95, 3.65)), 0.040, 4),
+        (trunk_pts[4], Vector((1.15, 1.35, 3.55)), Vector((1.95, 1.85, 3.75)), 0.040, 4),
+        (trunk_pts[5], Vector((-1.35, 0.95, 4.30)), Vector((-1.95, 1.25, 4.55)), 0.036, 3),
+        (trunk_pts[5], Vector((1.35, -0.75, 4.20)), Vector((1.95, -0.95, 4.45)), 0.036, 3),
+        (trunk_pts[6], Vector((0.35, -0.25, 4.85)), Vector((-0.65, 0.20, 5.25)), 0.032, 3),
+        (trunk_pts[7], Vector((-0.55, -0.45, 5.05)), Vector((0.65, 0.45, 5.20)), 0.028, 3),
     ]
     for origin, p_mid, p_tip, r0, n_sub in limbs:
         lpts = sample_curve(origin, origin.lerp(p_mid, 0.65) + Vector((0, 0, 0.18)), p_mid, p_tip, 6)
@@ -1001,6 +1168,7 @@ def export_glb(obj):
         export_yup=True,
         export_apply=True,
         export_materials="EXPORT",
+        export_vertex_color="ACTIVE",
         export_cameras=False,
         export_lights=False,
     )

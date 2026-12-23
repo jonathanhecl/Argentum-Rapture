@@ -18,6 +18,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 SceneLoader="*res://scripts/core/scene_loader.gd"
+FoliageInteraction="*res://scripts/world/foliage_interaction_manager.gd"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
 [display]
@@ -71,4 +72,20 @@ rain_wetness={
 lightning_flash={
 "type": "float",
 "value": 0.0
+}
+snow_intensity={
+"type": "float",
+"value": 0.0
+}
+snow_accumulation={
+"type": "float",
+"value": 0.0
+}
+foliage_interactor_tex={
+"type": "sampler2D",
+"value": "res://assets/textures/trees/foliage_interactor_default.png"
+}
+foliage_interactor_count={
+"type": "int",
+"value": 0
 }

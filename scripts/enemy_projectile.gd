@@ -276,6 +276,12 @@ func _physics_process(delta: float) -> void:
 	var impact_dir: Vector3 = (next_pos - prev_pos).normalized()
 	if impact_dir.length_squared() < 0.001:
 		impact_dir = -global_transform.basis.z
+	FoliageInteraction.push_frame_interactor(
+		next_pos,
+		impact_dir,
+		1.9 if kind == "magic" else 1.35,
+		0.82 if kind == "magic" else 0.65
+	)
 
 	var space_state := get_world_3d().direct_space_state
 	var exclude: Array[RID] = _get_exclude_rids()
@@ -361,6 +367,14 @@ func _physics_process(delta: float) -> void:
 				}
 				rider.take_damage(maxi(1, damage), impact_dir, mount_hit_info)
 		global_position = hit_pos
+		FoliageInteraction.add_impulse(
+			hit_pos,
+			Vector3.ZERO if kind == "magic" else impact_dir,
+			2.6 if kind == "magic" else 1.8,
+			1.15 if kind == "magic" else 0.80,
+			0.82,
+			16.0
+		)
 		_detach_trail()
 		_spawn_impact_sound(hit_pos)
 		_alive = false

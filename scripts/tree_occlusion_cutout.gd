@@ -6,8 +6,11 @@ extends StaticBody3D
 ## only while actively occluding the active camera.
 
 const OPAQUE_WIND_SHADER: Shader = preload("res://assets/shaders/foliage_wind.gdshader")
+const CUTOUT_WIND_SHADER: Shader = preload("res://assets/shaders/foliage_wind_cutout.gdshader")
 const FADE_DEPTH_SHADER: Shader = preload("res://assets/shaders/occlusion_fade_depth.gdshader")
 const FADE_COLOR_SHADER: Shader = preload("res://assets/shaders/occlusion_fade.gdshader")
+const FADE_DEPTH_CUTOUT_SHADER: Shader = preload("res://assets/shaders/occlusion_fade_depth_cutout.gdshader")
+const FADE_COLOR_CUTOUT_SHADER: Shader = preload("res://assets/shaders/occlusion_fade_cutout.gdshader")
 
 @export var cutout_inner_radius: float = 1.15
 @export var cutout_outer_radius: float = 1.48
@@ -42,43 +45,49 @@ func _setup_materials(root: Node) -> void:
 		var mi := root as MeshInstance3D
 		if mi.mesh != null and mi.material_override == null:
 			var converted_any := false
-			var fade_by_std: Dictionary = {}
+			var fade_by_key: Dictionary = {}
 			var proxy_surfaces: Array[Dictionary] = []
+			var mesh_height: float = maxf(mi.mesh.get_aabb().size.y, 1.0)
 
 			for surf_idx in mi.mesh.get_surface_count():
 				var active_mat := mi.get_active_material(surf_idx)
 				if not (active_mat is StandardMaterial3D):
 					continue
 				var std_mat := active_mat as StandardMaterial3D
-				if std_mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				var is_cutout := std_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				if std_mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and not is_cutout:
 					continue
 
+				var arrays := mi.mesh.surface_get_arrays(surf_idx)
+				var has_uv2 := arrays.size() > Mesh.ARRAY_TEX_UV2 and arrays[Mesh.ARRAY_TEX_UV2] is PackedVector2Array and not (arrays[Mesh.ARRAY_TEX_UV2] as PackedVector2Array).is_empty()
+				var has_col := arrays.size() > Mesh.ARRAY_COLOR and arrays[Mesh.ARRAY_COLOR] is PackedColorArray and not (arrays[Mesh.ARRAY_COLOR] as PackedColorArray).is_empty()
+
 				converted_any = true
-				var opaque_mat := _get_or_create_shared_opaque_material(std_mat)
+				var wind_mat := _get_or_create_shared_wind_material(std_mat, is_cutout, has_uv2, has_col, mesh_height)
+				var fade_key := "%d_%d_%d_%d_%.2f" % [std_mat.get_instance_id(), int(is_cutout), int(has_uv2), int(has_col), mesh_height]
 				var depth_mat: ShaderMaterial
-				if fade_by_std.has(std_mat):
-					depth_mat = fade_by_std[std_mat] as ShaderMaterial
+				if fade_by_key.has(fade_key):
+					depth_mat = fade_by_key[fade_key] as ShaderMaterial
 				else:
-					var pair := _create_fade_material_pair(std_mat)
+					var pair := _create_fade_material_pair(std_mat, is_cutout, has_uv2, has_col, mesh_height)
 					depth_mat = pair["depth"] as ShaderMaterial
 					var color_mat := pair["color"] as ShaderMaterial
-					fade_by_std[std_mat] = depth_mat
+					fade_by_key[fade_key] = depth_mat
 					_fade_depth_materials.append(depth_mat)
 					_fade_color_materials.append(color_mat)
 
-				mi.set_surface_override_material(surf_idx, opaque_mat)
+				mi.set_surface_override_material(surf_idx, wind_mat)
 				_surface_entries.append({
 					"mesh": mi,
 					"surf_idx": surf_idx,
-					"opaque": opaque_mat,
+					"opaque": wind_mat,
 					"fade": depth_mat,
 				})
 				proxy_surfaces.append({
 					"surf_idx": surf_idx,
-					"opaque": opaque_mat,
+					"opaque": wind_mat,
 				})
 
-				var arrays := mi.mesh.surface_get_arrays(surf_idx)
 				if arrays.size() > Mesh.ARRAY_VERTEX and arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array:
 					var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 					if not verts.is_empty():
@@ -111,54 +120,94 @@ func _setup_materials(root: Node) -> void:
 		_setup_materials(child)
 
 
-func _get_or_create_shared_opaque_material(sm: StandardMaterial3D) -> ShaderMaterial:
-	var key: int = sm.get_instance_id()
+func _get_or_create_shared_wind_material(
+	sm: StandardMaterial3D,
+	is_cutout: bool,
+	has_uv2: bool,
+	has_col: bool,
+	mesh_height: float
+) -> ShaderMaterial:
+	var key := "%d_%d_%d_%d_%.2f" % [sm.get_instance_id(), int(is_cutout), int(has_uv2), int(has_col), mesh_height]
 	if _shared_opaque_materials.has(key):
 		var cached := _shared_opaque_materials[key] as ShaderMaterial
 		if cached != null and is_instance_valid(cached):
 			return cached
 	var mat := ShaderMaterial.new()
-	mat.shader = OPAQUE_WIND_SHADER
-	_populate_pbr_params(mat, sm)
-	var is_foliage := sm.resource_name.to_lower().contains("foliage")
-	mat.set_shader_parameter("wind_sway_amount", 0.24)
-	mat.set_shader_parameter("wind_height_scale", 4.6)
-	mat.set_shader_parameter("wind_leaf_flutter", 0.055 if is_foliage else 0.0)
+	mat.shader = CUTOUT_WIND_SHADER if is_cutout else OPAQUE_WIND_SHADER
+	_populate_pbr_params(mat, sm, is_cutout)
+	var is_bark := sm.resource_name.to_lower().contains("bark")
+	var is_foliage := (not is_bark) and (is_cutout or sm.resource_name.to_lower().contains("foliage"))
+	var sway_val := 0.28 if has_uv2 else 0.24
+	var flutter_val := (0.095 if has_uv2 else 0.055) if is_foliage else (0.025 if has_uv2 else 0.0)
+	mat.set_shader_parameter("wind_sway_amount", sway_val)
+	mat.set_shader_parameter("wind_height_scale", mesh_height)
+	mat.set_shader_parameter("wind_leaf_flutter", flutter_val)
+	mat.set_shader_parameter("use_vertex_wind_weights", has_uv2)
+	mat.set_shader_parameter("use_vertex_ao", has_col)
+	mat.set_shader_parameter("is_foliage_surface", is_foliage)
+	mat.set_shader_parameter("interaction_scale", 1.0)
+	mat.set_shader_parameter("snow_receptivity", 1.0)
+	mat.set_shader_parameter("backlight_strength", 0.34 if is_foliage else 0.0)
 	_shared_opaque_materials[key] = mat
 	return mat
 
 
-func _create_fade_material_pair(sm: StandardMaterial3D) -> Dictionary:
-	var is_foliage := sm.resource_name.to_lower().contains("foliage")
-	var flutter := 0.055 if is_foliage else 0.0
+func _create_fade_material_pair(
+	sm: StandardMaterial3D,
+	is_cutout: bool,
+	has_uv2: bool,
+	has_col: bool,
+	mesh_height: float
+) -> Dictionary:
+	var is_bark := sm.resource_name.to_lower().contains("bark")
+	var is_foliage := (not is_bark) and (is_cutout or sm.resource_name.to_lower().contains("foliage"))
+	var sway_val := 0.28 if has_uv2 else 0.24
+	var flutter_val := (0.095 if has_uv2 else 0.055) if is_foliage else (0.025 if has_uv2 else 0.0)
 
 	var color_mat := ShaderMaterial.new()
-	color_mat.shader = FADE_COLOR_SHADER
+	color_mat.shader = FADE_COLOR_CUTOUT_SHADER if is_cutout else FADE_COLOR_SHADER
 	color_mat.render_priority = 11
-	_populate_pbr_params(color_mat, sm)
-	color_mat.set_shader_parameter("wind_sway_amount", 0.24)
-	color_mat.set_shader_parameter("wind_height_scale", 4.6)
-	color_mat.set_shader_parameter("wind_leaf_flutter", flutter)
+	_populate_pbr_params(color_mat, sm, is_cutout)
+	color_mat.set_shader_parameter("wind_sway_amount", sway_val)
+	color_mat.set_shader_parameter("wind_height_scale", mesh_height)
+	color_mat.set_shader_parameter("wind_leaf_flutter", flutter_val)
+	color_mat.set_shader_parameter("use_vertex_wind_weights", has_uv2)
+	color_mat.set_shader_parameter("use_vertex_ao", has_col)
+	color_mat.set_shader_parameter("is_foliage_surface", is_foliage)
+	color_mat.set_shader_parameter("interaction_scale", 1.0)
+	color_mat.set_shader_parameter("snow_receptivity", 1.0)
+	color_mat.set_shader_parameter("backlight_strength", 0.34 if is_foliage else 0.0)
 	color_mat.set_shader_parameter("object_fade_alpha", object_fade_alpha)
 	color_mat.set_shader_parameter("use_feet_mask", false)
 
 	var depth_mat := ShaderMaterial.new()
-	depth_mat.shader = FADE_DEPTH_SHADER
+	depth_mat.shader = FADE_DEPTH_CUTOUT_SHADER if is_cutout else FADE_DEPTH_SHADER
 	depth_mat.render_priority = 10
 	depth_mat.next_pass = color_mat
-	depth_mat.set_shader_parameter("wind_sway_amount", 0.24)
-	depth_mat.set_shader_parameter("wind_height_scale", 4.6)
-	depth_mat.set_shader_parameter("wind_leaf_flutter", flutter)
+	if is_cutout:
+		depth_mat.set_shader_parameter("albedo_color", sm.albedo_color)
+		if sm.albedo_texture != null:
+			depth_mat.set_shader_parameter("albedo_texture", sm.albedo_texture)
+		depth_mat.set_shader_parameter("alpha_scissor_threshold", sm.alpha_scissor_threshold)
+		depth_mat.set_shader_parameter("uv1_scale", sm.uv1_scale)
+		depth_mat.set_shader_parameter("uv1_offset", sm.uv1_offset)
+	depth_mat.set_shader_parameter("wind_sway_amount", sway_val)
+	depth_mat.set_shader_parameter("wind_height_scale", mesh_height)
+	depth_mat.set_shader_parameter("wind_leaf_flutter", flutter_val)
+	depth_mat.set_shader_parameter("use_vertex_wind_weights", has_uv2)
+	depth_mat.set_shader_parameter("interaction_scale", 1.0)
 	depth_mat.set_shader_parameter("object_fade_alpha", object_fade_alpha)
 	depth_mat.set_shader_parameter("use_feet_mask", false)
 
 	return {"depth": depth_mat, "color": color_mat}
 
 
-func _populate_pbr_params(mat: ShaderMaterial, sm: StandardMaterial3D) -> void:
+func _populate_pbr_params(mat: ShaderMaterial, sm: StandardMaterial3D, is_cutout: bool = false) -> void:
 	mat.set_shader_parameter("albedo_color", sm.albedo_color)
 	if sm.albedo_texture != null:
 		mat.set_shader_parameter("albedo_texture", sm.albedo_texture)
+	if is_cutout:
+		mat.set_shader_parameter("alpha_scissor_threshold", sm.alpha_scissor_threshold)
 
 	mat.set_shader_parameter("metallic", sm.metallic)
 	mat.set_shader_parameter("specular", sm.metallic_specular)

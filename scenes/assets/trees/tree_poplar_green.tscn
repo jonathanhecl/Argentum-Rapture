@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/environment/tree_poplar_green.glb" id="1_model"]
+[ext_resource type="Script" path="res://scripts/tree_occlusion_cutout.gd" id="2_cutout_script"]
+[ext_resource type="Script" path="res://scripts/prop_mesh_collider.gd" id="3_collider"]
+
+[node name="TreePoplarGreen" type="StaticBody3D" groups=["surface_tree", "surface_wood"]]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("2_cutout_script")
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="PropMeshCollider" type="Node" parent="."]
+script = ExtResource("3_collider")
+include_materials = PackedStringArray("Mat_Env_Bark_WarmBrown")

@@ -2411,6 +2411,7 @@ func _update_arrows(delta: float) -> void:
 		var step_len := step.length()
 		var p0 := node.global_position
 		var p1 := p0 + step
+		FoliageInteraction.push_frame_interactor(p1, flight_dir, 1.45, 0.72 * lerpf(0.65, 1.15, charge))
 
 		arrow["ring_timer"] = float(arrow.get("ring_timer", 0.0)) - delta
 		if float(arrow["ring_timer"]) <= 0.0:
@@ -2500,6 +2501,14 @@ func _update_arrows(delta: float) -> void:
 					continue
 			var collider: Object = world_hit.get("collider")
 			var static_surface := _classify_arrow_static_surface(collider, hit_pos, hit_normal)
+			FoliageInteraction.add_impulse(
+				hit_pos,
+				flight_dir,
+				2.8 if static_surface == "tree" else 2.2,
+				1.25 if static_surface == "tree" else 0.85,
+				0.90,
+				18.0
+			)
 			last_arrow_was_headshot = false
 			last_arrow_damage = 0
 			_play_arrow_impact_at(hit_pos, static_surface)
@@ -2914,6 +2923,7 @@ func _update_magic_orbs(delta: float) -> void:
 		var step: Vector3 = dir * float(orb["speed"]) * delta
 		var p0 := node.global_position
 		var p1 := p0 + step
+		FoliageInteraction.push_frame_interactor(p1, dir, 2.15, 0.92)
 		var traveled: float = float(orb.get("traveled", 0.0)) + step.length()
 		var max_dist: float = float(orb.get("max_distance", MAGIC_ORB_MAX_DISTANCE))
 		orb["traveled"] = traveled
@@ -2988,6 +2998,7 @@ func _update_magic_orbs(delta: float) -> void:
 					if (not is_instance_valid(e3)) or e3.get("is_dead") == true:
 						any_kill = true
 			_spawn_magic_impact(impact_pt)
+			FoliageInteraction.add_impulse(impact_pt, Vector3.ZERO, splash_r + 2.4, 1.55, 1.05, 14.0)
 			if hit_any:
 				hit_landed.emit(direct_is_hs, any_kill, "magic")
 				if combat_audio != null:

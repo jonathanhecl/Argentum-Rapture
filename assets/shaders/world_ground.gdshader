@@ -8,6 +8,7 @@ global uniform float cloud_darkness;
 global uniform float rain_intensity;
 global uniform float rain_wetness;
 global uniform float lightning_flash;
+global uniform float snow_accumulation;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
@@ -55,6 +56,7 @@ void fragment() {
 		rain_intensity,
 		rain_wetness,
 		lightning_flash,
+		snow_accumulation,
 		CAMERA_POSITION_WORLD,
 		out_alb,
 		out_nrm,

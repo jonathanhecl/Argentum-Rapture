@@ -5,6 +5,7 @@ extends Node3D
 ## Keeps the editor scene fully editable by only batching at runtime.
 
 const OPAQUE_WIND_SHADER: Shader = preload("res://assets/shaders/foliage_wind.gdshader")
+const CUTOUT_WIND_SHADER: Shader = preload("res://assets/shaders/foliage_wind_cutout.gdshader")
 
 var _shared_materials: Dictionary = {}
 
@@ -60,10 +61,18 @@ func _batch_children() -> void:
 		var flutter: float = float(group_data["flutter"])
 		var height_scale: float = float(group_data["height_scale"])
 		var batched_mesh := mesh.duplicate() as Mesh
+		var mesh_height: float = maxf(batched_mesh.get_aabb().size.y, 1.0)
 		for surf_idx in range(batched_mesh.get_surface_count()):
 			var surf_mat := mesh.surface_get_material(surf_idx)
 			if surf_mat is StandardMaterial3D:
-				var smat := _get_or_create_wind_material(surf_mat as StandardMaterial3D, sway, flutter, height_scale)
+				var std_mat := surf_mat as StandardMaterial3D
+				var is_cutout := std_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				if std_mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and not is_cutout:
+					continue
+				var arrays := batched_mesh.surface_get_arrays(surf_idx)
+				var has_uv2 := arrays.size() > Mesh.ARRAY_TEX_UV2 and arrays[Mesh.ARRAY_TEX_UV2] is PackedVector2Array and not (arrays[Mesh.ARRAY_TEX_UV2] as PackedVector2Array).is_empty()
+				var has_col := arrays.size() > Mesh.ARRAY_COLOR and arrays[Mesh.ARRAY_COLOR] is PackedColorArray and not (arrays[Mesh.ARRAY_COLOR] as PackedColorArray).is_empty()
+				var smat := _get_or_create_wind_material(std_mat, sway, flutter, maxf(height_scale, mesh_height), is_cutout, has_uv2, has_col)
 				batched_mesh.surface_set_material(surf_idx, smat)
 
 		var mm := MultiMesh.new()
@@ -92,16 +101,26 @@ func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 		_collect_meshes(child, out)
 
 
-func _get_or_create_wind_material(sm: StandardMaterial3D, sway: float, flutter: float, height_scale: float) -> ShaderMaterial:
-	var key := "%d_%s_%s" % [sm.get_instance_id(), str(sway), str(height_scale)]
+func _get_or_create_wind_material(
+	sm: StandardMaterial3D,
+	sway: float,
+	flutter: float,
+	height_scale: float,
+	is_cutout: bool = false,
+	has_uv2: bool = false,
+	has_col: bool = false
+) -> ShaderMaterial:
+	var key := "%d_%s_%s_%d_%d_%d" % [sm.get_instance_id(), str(sway), str(height_scale), int(is_cutout), int(has_uv2), int(has_col)]
 	if _shared_materials.has(key):
 		return _shared_materials[key] as ShaderMaterial
 
 	var mat := ShaderMaterial.new()
-	mat.shader = OPAQUE_WIND_SHADER
+	mat.shader = CUTOUT_WIND_SHADER if is_cutout else OPAQUE_WIND_SHADER
 	mat.set_shader_parameter("albedo_color", sm.albedo_color)
 	if sm.albedo_texture != null:
 		mat.set_shader_parameter("albedo_texture", sm.albedo_texture)
+	if is_cutout:
+		mat.set_shader_parameter("alpha_scissor_threshold", sm.alpha_scissor_threshold)
 	mat.set_shader_parameter("metallic", sm.metallic)
 	mat.set_shader_parameter("specular", sm.metallic_specular)
 	if sm.metallic_texture != null:
@@ -118,8 +137,15 @@ func _get_or_create_wind_material(sm: StandardMaterial3D, sway: float, flutter: 
 	mat.set_shader_parameter("uv1_offset", sm.uv1_offset)
 
 	var is_bark := sm.resource_name.to_lower().contains("bark")
+	var is_foliage := (not is_bark) and (is_cutout or sm.resource_name.to_lower().contains("foliage"))
 	mat.set_shader_parameter("wind_sway_amount", sway)
-	mat.set_shader_parameter("wind_leaf_flutter", 0.0 if is_bark else flutter)
+	mat.set_shader_parameter("wind_leaf_flutter", (0.025 if has_uv2 else 0.0) if is_bark else flutter)
 	mat.set_shader_parameter("wind_height_scale", height_scale)
+	mat.set_shader_parameter("use_vertex_wind_weights", has_uv2)
+	mat.set_shader_parameter("use_vertex_ao", has_col)
+	mat.set_shader_parameter("is_foliage_surface", is_foliage)
+	mat.set_shader_parameter("interaction_scale", 0.85)
+	mat.set_shader_parameter("snow_receptivity", 1.0)
+	mat.set_shader_parameter("backlight_strength", 0.30 if is_foliage else 0.0)
 	_shared_materials[key] = mat
 	return mat

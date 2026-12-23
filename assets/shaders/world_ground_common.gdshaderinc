@@ -82,6 +82,7 @@ void shade_world_ground(
 	float g_rain_int,
 	float g_wetness,
 	float g_flash,
+	float g_snow_acc,
 	vec3 view_pos_world,
 	out vec3 out_albedo,
 	out vec3 out_normal_map,
@@ -147,9 +148,10 @@ void shade_world_ground(
 		col *= 1.0 - c_shadow * shadow_vis * 0.28;
 	}
 
-	// 4. Dynamic rain wetness & reflective puddles (fast-skipped when dry)
+	// 4. Dynamic rain wetness & reflective puddles (suppressed when snow freezes ground)
 	float dry_factor = wg_dry_rect_mask(xz, p_dry_rect);
-	float eff_wetness = clamp(g_wetness, 0.0, 1.0) * dry_factor;
+	float snow_cov = clamp(g_snow_acc, 0.0, 1.0);
+	float eff_wetness = clamp(g_wetness, 0.0, 1.0) * dry_factor * (1.0 - smoothstep(0.05, 0.35, snow_cov));
 	if (eff_wetness > 0.005) {
 		// Porous darkening & subtle damp sheen across grass/dirt
 		col *= mix(1.0, 0.56, eff_wetness);
@@ -194,6 +196,24 @@ void shade_world_ground(
 				rgh = mix(rgh, 0.035, puddle);
 				spec = mix(spec, 0.88, puddle);
 			}
+		}
+	}
+
+	// 5. Dynamic patchy snow blanket accumulating across flat open-world ground
+	if (snow_cov > 0.005) {
+		float sn_field = wg_fbm2(xz * 0.16 + vec2(4.2, -7.1)) * 0.66
+			+ wg_noise(xz * 0.68 + vec2(-3.5, 9.2)) * 0.34;
+		float sn_mask = smoothstep(mix(0.88, 0.08, snow_cov), mix(1.02, 0.34, snow_cov), sn_field)
+			* smoothstep(0.005, 0.18, snow_cov) * dry_factor;
+		if (sn_mask > 0.005) {
+			vec3 sn_col = mix(vec3(0.82, 0.88, 0.96), vec3(0.94, 0.97, 1.0), sn_field);
+			float spark = smoothstep(0.955, 0.996, wg_hash21(floor(xz * 26.0)));
+			sn_col += vec3(0.14) * spark * sn_mask;
+			col = mix(col, sn_col, sn_mask * 0.94);
+			nrm_depth = mix(nrm_depth, 0.25, sn_mask);
+			rgh = mix(rgh, 0.50, sn_mask);
+			spec = mix(spec, 0.36, sn_mask);
+			emit *= (1.0 - sn_mask);
 		}
 	}
 

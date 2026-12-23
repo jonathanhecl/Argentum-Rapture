@@ -995,6 +995,13 @@ def gen_foliage_poplar_green():
     save_foliage_set("foliage_poplar_green", img, h, rough_base=0.58, rough_var=0.14, normal_strength=2.8)
 
 
+def generate_interactor_default():
+    """Generate a 32x2 transparent/black RGBA fallback texture for global foliage_interactor_tex."""
+    arr = np.zeros((2, 32, 4), dtype=np.uint8)
+    Image.fromarray(arr, mode="RGBA").save(os.path.join(OUT_DIR, "foliage_interactor_default.png"))
+    print("  [util] foliage_interactor_default.png: 32x2")
+
+
 def main():
     ensure_dir()
     print(f"Generating tree PBR textures into: {OUT_DIR}")
@@ -1010,6 +1017,7 @@ def main():
     gen_foliage_maple_green()
     gen_foliage_willow_green()
     gen_foliage_poplar_green()
+    generate_interactor_default()
     print("Done generating all tree textures.")
 
 

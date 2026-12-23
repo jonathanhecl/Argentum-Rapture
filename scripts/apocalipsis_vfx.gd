@@ -35,6 +35,8 @@ func _ready() -> void:
 	if _anim_player != null and _anim_name != &"":
 		_anim_player.play(_anim_name)
 
+	FoliageInteraction.add_impulse(global_position + Vector3(0.0, 1.8, 0.0), Vector3.ZERO, 8.5, 2.25, 1.55, 11.0)
+
 
 func align_to_spawn() -> void:
 	_snap_to_floor()
