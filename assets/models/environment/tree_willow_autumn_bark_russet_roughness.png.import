@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ppxhtuhs0rtg"
-path="res://.godot/imported/tree_willow_autumn_bark_russet_roughness.png-67472d64da4f66f506f727f36810a2ce.ctex"
+path.s3tc="res://.godot/imported/tree_willow_autumn_bark_russet_roughness.png-67472d64da4f66f506f727f36810a2ce.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e11bdc4019264e455a43029e3e6d3192"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/environment/tree_willow_autumn_bark_russet_roughness.png"
-dest_files=["res://.godot/imported/tree_willow_autumn_bark_russet_roughness.png-67472d64da4f66f506f727f36810a2ce.ctex"]
+dest_files=["res://.godot/imported/tree_willow_autumn_bark_russet_roughness.png-67472d64da4f66f506f727f36810a2ce.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

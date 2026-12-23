@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cd7mtplrhw8sl"
-path="res://.godot/imported/tree_sapling_green_bark_warm_brown_roughness.png-93b82a500c0f15b01edf56922e8d787c.ctex"
+path.s3tc="res://.godot/imported/tree_sapling_green_bark_warm_brown_roughness.png-93b82a500c0f15b01edf56922e8d787c.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "592c83d1dc48f3e5d1d615fa32c00f51"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/environment/tree_sapling_green_bark_warm_brown_roughness.png"
-dest_files=["res://.godot/imported/tree_sapling_green_bark_warm_brown_roughness.png-93b82a500c0f15b01edf56922e8d787c.ctex"]
+dest_files=["res://.godot/imported/tree_sapling_green_bark_warm_brown_roughness.png-93b82a500c0f15b01edf56922e8d787c.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://clp1yao5vy6hx"
-path="res://.godot/imported/tree_poplar_green_bark_warm_brown_albedo.png-8d939226046f4ad6ea51ff8d50907037.ctex"
+path.s3tc="res://.godot/imported/tree_poplar_green_bark_warm_brown_albedo.png-8d939226046f4ad6ea51ff8d50907037.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ee76c5d910f6cf2a2c8cdc8cba557849"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/environment/tree_poplar_green_bark_warm_brown_albedo.png"
-dest_files=["res://.godot/imported/tree_poplar_green_bark_warm_brown_albedo.png-8d939226046f4ad6ea51ff8d50907037.ctex"]
+dest_files=["res://.godot/imported/tree_poplar_green_bark_warm_brown_albedo.png-8d939226046f4ad6ea51ff8d50907037.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

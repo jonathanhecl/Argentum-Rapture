@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://pnavfovxim1p"
-path="res://.godot/imported/tree_sapling_green_foliage_sapling_green_albedo.png-6244e81ea1f0cee886c2e6748ad2740c.ctex"
+path.s3tc="res://.godot/imported/tree_sapling_green_foliage_sapling_green_albedo.png-6244e81ea1f0cee886c2e6748ad2740c.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "966af8de676c80d1e4e1911e0486220a"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/environment/tree_sapling_green_foliage_sapling_green_albedo.png"
-dest_files=["res://.godot/imported/tree_sapling_green_foliage_sapling_green_albedo.png-6244e81ea1f0cee886c2e6748ad2740c.ctex"]
+dest_files=["res://.godot/imported/tree_sapling_green_foliage_sapling_green_albedo.png-6244e81ea1f0cee886c2e6748ad2740c.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

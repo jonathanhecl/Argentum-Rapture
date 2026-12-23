@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://btpb6piw4w0s6"
-path="res://.godot/imported/foliage_cattails_cattail_velvet_roughness.png-01491a5046b164c825359fe20ceb4394.ctex"
+path.s3tc="res://.godot/imported/foliage_cattails_cattail_velvet_roughness.png-01491a5046b164c825359fe20ceb4394.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "fc2ac34ff2a1b49c449d0b4f20c7342d"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/environment/foliage_cattails_cattail_velvet_roughness.png"
-dest_files=["res://.godot/imported/foliage_cattails_cattail_velvet_roughness.png-01491a5046b164c825359fe20ceb4394.ctex"]
+dest_files=["res://.godot/imported/foliage_cattails_cattail_velvet_roughness.png-01491a5046b164c825359fe20ceb4394.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://3pesy05abhwh"
-path="res://.godot/imported/rock_boulder_sandstone_rock_sandstone_roughness.png-307e3703b1894c7c0d52603c80b12d2e.ctex"
+path.s3tc="res://.godot/imported/rock_boulder_sandstone_rock_sandstone_roughness.png-307e3703b1894c7c0d52603c80b12d2e.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3280f1c0de5f5974e93ca94c670d255a"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/environment/rock_boulder_sandstone_rock_sandstone_roughness.png"
-dest_files=["res://.godot/imported/rock_boulder_sandstone_rock_sandstone_roughness.png-307e3703b1894c7c0d52603c80b12d2e.ctex"]
+dest_files=["res://.godot/imported/rock_boulder_sandstone_rock_sandstone_roughness.png-307e3703b1894c7c0d52603c80b12d2e.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

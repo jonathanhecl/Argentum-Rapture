@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bc6dlhcqkq36q"
-path="res://.godot/imported/rock_slab_moss_rock_moss_olive_roughness.png-83cd45ca018c2902ecd1e5e9c03ceeae.ctex"
+path.s3tc="res://.godot/imported/rock_slab_moss_rock_moss_olive_roughness.png-83cd45ca018c2902ecd1e5e9c03ceeae.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9ad738a0e1fc43863c8873e7164b239f"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/environment/rock_slab_moss_rock_moss_olive_roughness.png"
-dest_files=["res://.godot/imported/rock_slab_moss_rock_moss_olive_roughness.png-83cd45ca018c2902ecd1e5e9c03ceeae.ctex"]
+dest_files=["res://.godot/imported/rock_slab_moss_rock_moss_olive_roughness.png-83cd45ca018c2902ecd1e5e9c03ceeae.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
