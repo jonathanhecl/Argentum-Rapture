@@ -1,142 +1,209 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/title_screen.gd" id="1_script"]
-[ext_resource type="PackedScene" path="res://scenes/assets/ground_meadow.tscn" id="2_ground"]
-[ext_resource type="PackedScene" path="res://scenes/assets/flame_fountain.tscn" id="3_fountain"]
-[ext_resource type="PackedScene" path="res://scenes/assets/majora_sun.tscn" id="4_sun"]
-[ext_resource type="PackedScene" path="res://scenes/assets/tree_oak.tscn" id="5_oak"]
-[ext_resource type="PackedScene" path="res://scenes/assets/tree_pine.tscn" id="6_pine"]
-[ext_resource type="PackedScene" path="res://scenes/assets/rock_cluster.tscn" id="7_rock"]
-[ext_resource type="AudioStream" path="res://assets/audio/ambient_wind_trees.wav" id="8_wind_wav"]
-[ext_resource type="Script" path="res://scripts/ambient_audio.gd" id="9_ambient_audio"]
+[ext_resource type="Shader" path="res://assets/shaders/dynamic_sky.gdshader" id="2_sky_shader"]
+[ext_resource type="Shader" path="res://assets/shaders/world_ground.gdshader" id="3_ground_shader"]
+[ext_resource type="Texture2D" path="res://assets/textures/grass_albedo.png" id="4_grass_alb"]
+[ext_resource type="Texture2D" path="res://assets/textures/grass_normal.png" id="5_grass_nrm"]
+[ext_resource type="Texture2D" path="res://assets/textures/grass_roughness.png" id="6_grass_rgh"]
+[ext_resource type="PackedScene" path="res://scenes/assets/cascade_fountain.tscn" id="7_fountain"]
+[ext_resource type="PackedScene" path="res://scenes/assets/majora_sun.tscn" id="8_sun"]
+[ext_resource type="PackedScene" path="res://scenes/assets/stone_path.tscn" id="9_stone_path"]
+[ext_resource type="PackedScene" path="res://scenes/assets/foliage/foliage_planter_bush.tscn" id="10_planter_bush"]
+[ext_resource type="PackedScene" path="res://scenes/assets/foliage/foliage_planter_hedge.tscn" id="11_planter_hedge"]
+[ext_resource type="AudioStream" path="res://assets/audio/ambient_wind_trees.wav" id="12_wind_wav"]
+[ext_resource type="Script" path="res://scripts/ambient_audio.gd" id="13_ambient_audio"]
+[ext_resource type="AudioStream" path="res://assets/audio/ui_hover.wav" id="14_ui_hover"]
+[ext_resource type="AudioStream" path="res://assets/audio/ui_click.wav" id="15_ui_click"]
+[ext_resource type="FontFile" path="res://assets/fonts/Caladea-Bold.ttf" id="16_font_bold"]
+[ext_resource type="FontFile" path="res://assets/fonts/Caladea-Regular.ttf" id="17_font_reg"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/rpg_vignette.png" id="18_vignette"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/rpg_title_divider.png" id="19_divider"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/rpg_panel_frame.png" id="20_panel_tex"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/rpg_btn_primary_normal.png" id="21_bp_norm"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/rpg_btn_primary_hover.png" id="22_bp_hov"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/rpg_btn_primary_pressed.png" id="23_bp_prs"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/rpg_btn_secondary_normal.png" id="24_bs_norm"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/rpg_btn_secondary_hover.png" id="25_bs_hov"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/rpg_btn_secondary_pressed.png" id="26_bs_prs"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/rpg_btn_secondary_disabled.png" id="27_bs_dis"]
 
-[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_twilight"]
-sky_top_color = Color(0.05, 0.07, 0.16, 1)
-sky_horizon_color = Color(0.46, 0.28, 0.18, 1)
-ground_bottom_color = Color(0.04, 0.05, 0.05, 1)
-ground_horizon_color = Color(0.18, 0.12, 0.09, 1)
-sun_angle_max = 0.0
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
+shader = ExtResource("2_sky_shader")
+shader_parameter/sky_top_color = Color(0.09, 0.14, 0.3, 1)
+shader_parameter/sky_horizon_color = Color(0.72, 0.42, 0.24, 1)
+shader_parameter/ground_bottom_color = Color(0.05, 0.06, 0.05, 1)
+shader_parameter/ground_horizon_color = Color(0.22, 0.18, 0.14, 1)
+shader_parameter/sun_tint = Color(1, 0.84, 0.56, 1)
 
 [sub_resource type="Sky" id="Sky_twilight"]
-sky_material = SubResource("ProceduralSkyMaterial_twilight")
+sky_material = SubResource("ShaderMaterial_sky")
 
 [sub_resource type="Environment" id="Environment_title"]
 background_mode = 2
 sky = SubResource("Sky_twilight")
 ambient_light_source = 3
-ambient_light_sky_contribution = 0.42
+ambient_light_sky_contribution = 0.48
 tonemap_mode = 2
-tonemap_exposure = 0.92
-tonemap_white = 4.0
+tonemap_exposure = 0.98
+tonemap_white = 4.2
 glow_enabled = true
-glow_intensity = 0.42
-glow_bloom = 0.12
-glow_hdr_threshold = 1.05
+glow_intensity = 0.48
+glow_bloom = 0.14
+glow_hdr_threshold = 1.0
 fog_enabled = true
 fog_mode = 1
-fog_light_color = Color(0.24, 0.18, 0.18, 1)
+fog_light_color = Color(0.32, 0.24, 0.2, 1)
 fog_light_energy = 0.72
-fog_density = 0.82
-fog_aerial_perspective = 0.4
-fog_sky_affect = 0.5
-fog_depth_begin = 14.0
-fog_depth_end = 62.0
+fog_density = 0.78
+fog_aerial_perspective = 0.42
+fog_sky_affect = 0.45
+fog_depth_begin = 18.0
+fog_depth_end = 74.0
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_menu_panel"]
-content_margin_left = 24.0
-content_margin_top = 20.0
-content_margin_right = 24.0
-content_margin_bottom = 20.0
-bg_color = Color(0.05, 0.06, 0.09, 0.74)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.86, 0.71, 0.36, 0.62)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ground"]
+shader = ExtResource("3_ground_shader")
+shader_parameter/albedo_tex = ExtResource("4_grass_alb")
+shader_parameter/normal_tex = ExtResource("5_grass_nrm")
+shader_parameter/roughness_tex = ExtResource("6_grass_rgh")
+shader_parameter/albedo_color = Color(0.88, 0.94, 0.82, 1)
+shader_parameter/normal_scale = 0.85
+shader_parameter/roughness_val = 0.95
+shader_parameter/specular_val = 0.28
+shader_parameter/has_roughness_tex = true
+shader_parameter/dry_rect = Vector4(0, 0, 0, 0)
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_primary"]
-content_margin_left = 22.0
+[sub_resource type="PlaneMesh" id="PlaneMesh_meadow"]
+size = Vector2(160, 160)
+
+[sub_resource type="Gradient" id="Gradient_firefly"]
+offsets = PackedFloat32Array(0, 0.35, 1)
+colors = PackedColorArray(1, 0.96, 0.7, 1, 1, 0.78, 0.28, 0.75, 1, 0.58, 0.14, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_firefly"]
+gradient = SubResource("Gradient_firefly")
+width = 32
+height = 32
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_firefly"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+albedo_color = Color(1, 0.9, 0.52, 0.9)
+albedo_texture = SubResource("GradientTexture2D_firefly")
+billboard_mode = 3
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+particles_anim_loop = false
+
+[sub_resource type="QuadMesh" id="QuadMesh_firefly"]
+material = SubResource("StandardMaterial3D_firefly")
+size = Vector2(0.11, 0.11)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_fireflies"]
+emission_shape = 3
+emission_box_extents = Vector3(18, 3.6, 22)
+direction = Vector3(0.2, 0.4, 0.1)
+spread = 180.0
+initial_velocity_min = 0.18
+initial_velocity_max = 0.55
+gravity = Vector3(0, 0.04, 0)
+scale_min = 0.6
+scale_max = 1.45
+turbulence_enabled = true
+turbulence_noise_strength = 0.85
+turbulence_noise_scale = 2.6
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_panel"]
+texture = ExtResource("20_panel_tex")
+texture_margin_left = 34.0
+texture_margin_top = 34.0
+texture_margin_right = 34.0
+texture_margin_bottom = 34.0
+content_margin_left = 34.0
+content_margin_top = 28.0
+content_margin_right = 34.0
+content_margin_bottom = 28.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_bp_normal"]
+texture = ExtResource("21_bp_norm")
+texture_margin_left = 36.0
+texture_margin_top = 18.0
+texture_margin_right = 36.0
+texture_margin_bottom = 18.0
+content_margin_left = 32.0
+content_margin_top = 14.0
+content_margin_right = 32.0
+content_margin_bottom = 14.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_bp_hover"]
+texture = ExtResource("22_bp_hov")
+texture_margin_left = 36.0
+texture_margin_top = 18.0
+texture_margin_right = 36.0
+texture_margin_bottom = 18.0
+content_margin_left = 32.0
+content_margin_top = 14.0
+content_margin_right = 32.0
+content_margin_bottom = 14.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_bp_pressed"]
+texture = ExtResource("23_bp_prs")
+texture_margin_left = 36.0
+texture_margin_top = 18.0
+texture_margin_right = 36.0
+texture_margin_bottom = 18.0
+content_margin_left = 32.0
+content_margin_top = 15.0
+content_margin_right = 32.0
+content_margin_bottom = 13.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_bs_normal"]
+texture = ExtResource("24_bs_norm")
+texture_margin_left = 34.0
+texture_margin_top = 16.0
+texture_margin_right = 34.0
+texture_margin_bottom = 16.0
+content_margin_left = 28.0
 content_margin_top = 12.0
-content_margin_right = 22.0
+content_margin_right = 28.0
 content_margin_bottom = 12.0
-bg_color = Color(0.2, 0.15, 0.07, 0.92)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.95, 0.78, 0.35, 0.92)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_primary_hover"]
-content_margin_left = 22.0
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_bs_hover"]
+texture = ExtResource("25_bs_hov")
+texture_margin_left = 34.0
+texture_margin_top = 16.0
+texture_margin_right = 34.0
+texture_margin_bottom = 16.0
+content_margin_left = 28.0
 content_margin_top = 12.0
-content_margin_right = 22.0
+content_margin_right = 28.0
 content_margin_bottom = 12.0
-bg_color = Color(0.32, 0.24, 0.1, 0.98)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(1, 0.9, 0.5, 1)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_normal"]
-content_margin_left = 22.0
-content_margin_top = 10.0
-content_margin_right = 22.0
-content_margin_bottom = 10.0
-bg_color = Color(0.09, 0.1, 0.14, 0.88)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.68, 0.57, 0.32, 0.6)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_bs_pressed"]
+texture = ExtResource("26_bs_prs")
+texture_margin_left = 34.0
+texture_margin_top = 16.0
+texture_margin_right = 34.0
+texture_margin_bottom = 16.0
+content_margin_left = 28.0
+content_margin_top = 13.0
+content_margin_right = 28.0
+content_margin_bottom = 11.0
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_hover"]
-content_margin_left = 22.0
-content_margin_top = 10.0
-content_margin_right = 22.0
-content_margin_bottom = 10.0
-bg_color = Color(0.16, 0.16, 0.2, 0.96)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.95, 0.81, 0.4, 0.95)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_disabled"]
-content_margin_left = 22.0
-content_margin_top = 10.0
-content_margin_right = 22.0
-content_margin_bottom = 10.0
-bg_color = Color(0.07, 0.08, 0.11, 0.62)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.4, 0.37, 0.3, 0.38)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_bs_disabled"]
+texture = ExtResource("27_bs_dis")
+texture_margin_left = 34.0
+texture_margin_top = 16.0
+texture_margin_right = 34.0
+texture_margin_bottom = 16.0
+content_margin_left = 28.0
+content_margin_top = 12.0
+content_margin_right = 28.0
+content_margin_bottom = 12.0
 
 [node name="TitleScreen" type="Node3D"]
 script = ExtResource("1_script")
@@ -145,55 +212,99 @@ script = ExtResource("1_script")
 environment = SubResource("Environment_title")
 
 [node name="KeyLight" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.766044, 0.321394, -0.55667, 0, 0.866025, 0.5, 0.642788, -0.383022, 0.663414, -8, 10, 12)
-light_color = Color(1, 0.72, 0.46, 1)
-light_energy = 0.88
+transform = Transform3D(0.743145, 0.258819, -0.617033, 0, 0.922538, 0.385906, 0.669131, -0.286784, 0.685579, -10, 12, 14)
+light_color = Color(1, 0.78, 0.52, 1)
+light_energy = 1.05
 shadow_enabled = true
+directional_shadow_mode = 1
+directional_shadow_max_distance = 52.0
+
+[node name="FillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.642788, -0.34202, 0.685579, 0, 0.894934, 0.446198, -0.766044, 0.286784, -0.575231, 10, 10, -12)
+light_color = Color(0.62, 0.74, 0.96, 1)
+light_energy = 0.28
+shadow_enabled = false
 
 [node name="CameraPivot" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 12.2)
+physics_interpolation_mode = 2
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2, 2.75, 24.8)
 
 [node name="Camera3D" type="Camera3D" parent="CameraPivot"]
-transform = Transform3D(1, 0, 0, 0, 0.994522, -0.104528, 0, 0.104528, 0.994522, 0, 0, 0)
+physics_interpolation_mode = 2
 current = true
-fov = 52.0
+fov = 48.0
+far = 160.0
 
 [node name="Backdrop" type="Node3D" parent="."]
 
-[node name="GroundMeadow" parent="Backdrop" instance=ExtResource("2_ground")]
+[node name="MeadowGround" type="MeshInstance3D" parent="Backdrop"]
+mesh = SubResource("PlaneMesh_meadow")
+surface_material_override/0 = SubResource("ShaderMaterial_ground")
 
-[node name="FlameFountain" parent="Backdrop" instance=ExtResource("3_fountain")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.5)
+[node name="CascadeFountain" parent="Backdrop" instance=ExtResource("7_fountain")]
 
-[node name="MajoraSun" parent="Backdrop" instance=ExtResource("4_sun")]
-transform = Transform3D(9, 0, 0, 0, 9, 0, 0, 0, 9, 0, 22, -58)
+[node name="FountainGlow" type="OmniLight3D" parent="Backdrop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 0)
+light_color = Color(1, 0.8, 0.5, 1)
+light_energy = 1.65
+shadow_enabled = false
+omni_range = 11.5
+
+[node name="MajoraSun" parent="Backdrop" instance=ExtResource("8_sun")]
+transform = Transform3D(9.5, 0, 0, 0, 9.5, 0, 0, 0, 9.5, 0, 26, -68)
 track_player = false
 enable_slow_descent = false
 affect_world_sky = false
 
-[node name="TreeOak_Left" parent="Backdrop" instance=ExtResource("5_oak")]
-transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, -9.8, 0, -5.2)
+[node name="PathSeg_1" parent="Backdrop" instance=ExtResource("9_stone_path")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 2.8)
 
-[node name="TreeOak_Right" parent="Backdrop" instance=ExtResource("5_oak")]
-transform = Transform3D(0.95, 0, 0.8, 0, 1.25, 0, -0.8, 0, 0.95, 10.4, 0, -6.4)
+[node name="PathSeg_2" parent="Backdrop" instance=ExtResource("9_stone_path")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 6.0)
 
-[node name="TreePine_Left" parent="Backdrop" instance=ExtResource("6_pine")]
-transform = Transform3D(1.15, 0, 0, 0, 1.25, 0, 0, 0, 1.15, -5.8, 0, -11.5)
+[node name="PathSeg_3" parent="Backdrop" instance=ExtResource("9_stone_path")]
+transform = Transform3D(0.985, 0, -0.174, 0, 1, 0, 0.174, 0, 0.985, -0.35, 0.02, 9.2)
 
-[node name="TreePine_Right" parent="Backdrop" instance=ExtResource("6_pine")]
-transform = Transform3D(1.1, 0, 0, 0, 1.2, 0, 0, 0, 1.1, 6.2, 0, -12.0)
+[node name="PathSeg_4" parent="Backdrop" instance=ExtResource("9_stone_path")]
+transform = Transform3D(0.94, 0, -0.342, 0, 1, 0, 0.342, 0, 0.94, -1.15, 0.02, 12.2)
 
-[node name="RockCluster_Left" parent="Backdrop" instance=ExtResource("7_rock")]
-transform = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, -6.0, 0, 3.8)
+[node name="PathSeg_5" parent="Backdrop" instance=ExtResource("9_stone_path")]
+transform = Transform3D(0.883, 0, -0.469, 0, 1, 0, 0.469, 0, 0.883, -2.5, 0.02, 15.0)
 
-[node name="RockCluster_Right" parent="Backdrop" instance=ExtResource("7_rock")]
-transform = Transform3D(0.9, 0, -0.6, 0, 1.0, 0, 0.6, 0, 0.9, 6.5, 0, 4.4)
+[node name="PlanterBush_NW" parent="Backdrop" instance=ExtResource("10_planter_bush")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 0, -3.2)
+
+[node name="PlanterBush_NE" parent="Backdrop" instance=ExtResource("10_planter_bush")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0, -3.2)
+
+[node name="PlanterHedge_W" parent="Backdrop" instance=ExtResource("11_planter_hedge")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -4.4, 0, 0.2)
+
+[node name="PlanterHedge_E" parent="Backdrop" instance=ExtResource("11_planter_hedge")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 4.4, 0, 0.2)
+
+[node name="Fireflies" type="GPUParticles3D" parent="Backdrop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 4)
+amount = 140
+lifetime = 6.5
+preprocess = 2.0
+visibility_aabb = AABB(-26, -6, -30, 52, 14, 60)
+process_material = SubResource("ParticleProcessMaterial_fireflies")
+draw_pass_1 = SubResource("QuadMesh_firefly")
 
 [node name="AmbientWind" type="AudioStreamPlayer" parent="."]
-stream = ExtResource("8_wind_wav")
+stream = ExtResource("12_wind_wav")
 volume_db = -14.0
 autoplay = true
-script = ExtResource("9_ambient_audio")
+script = ExtResource("13_ambient_audio")
+
+[node name="UIHoverAudio" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("14_ui_hover")
+volume_db = -9.0
+
+[node name="UIClickAudio" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("15_ui_click")
+volume_db = -6.0
 
 [node name="TitleUI" type="CanvasLayer" parent="."]
 layer = 10
@@ -206,7 +317,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="BackdropTint" type="ColorRect" parent="TitleUI/Root"]
+[node name="BackdropTint" type="TextureRect" parent="TitleUI/Root"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -214,7 +325,9 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.02, 0.03, 0.06, 0.42)
+texture = ExtResource("18_vignette")
+expand_mode = 1
+stretch_mode = 0
 
 [node name="CenterWrap" type="CenterContainer" parent="TitleUI/Root"]
 layout_mode = 1
@@ -231,94 +344,112 @@ alignment = 1
 
 [node name="HeroHeader" type="VBoxContainer" parent="TitleUI/Root/CenterWrap/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 alignment = 1
 
 [node name="EyebrowLabel" type="Label" parent="TitleUI/Root/CenterWrap/VBox/HeroHeader"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.78, 0.45, 0.92)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.7)
+theme_override_colors/font_color = Color(0.96, 0.82, 0.48, 0.96)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
 theme_override_constants/shadow_offset_y = 2
-theme_override_font_sizes/font_size = 13
-text = "CRÓNICAS DEL MUNDO ABIERTO"
+theme_override_fonts/font = ExtResource("16_font_bold")
+theme_override_font_sizes/font_size = 14
+text = "✦  CRÓNICAS DEL MUNDO ABIERTO  ✦"
 horizontal_alignment = 1
 
 [node name="TitleLabel" type="Label" parent="TitleUI/Root/CenterWrap/VBox/HeroHeader"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.99, 0.89, 0.58, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.82)
-theme_override_colors/font_outline_color = Color(0.14, 0.08, 0.02, 0.95)
+theme_override_colors/font_color = Color(1, 0.9, 0.6, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.88)
+theme_override_colors/font_outline_color = Color(0.14, 0.08, 0.02, 0.98)
 theme_override_constants/shadow_offset_y = 6
-theme_override_constants/outline_size = 7
-theme_override_font_sizes/font_size = 64
+theme_override_constants/outline_size = 8
+theme_override_fonts/font = ExtResource("16_font_bold")
+theme_override_font_sizes/font_size = 66
 text = "ARGENTUM RAPTURE"
 horizontal_alignment = 1
 
 [node name="RuleCenter" type="CenterContainer" parent="TitleUI/Root/CenterWrap/VBox/HeroHeader"]
 layout_mode = 2
 
-[node name="Rule" type="ColorRect" parent="TitleUI/Root/CenterWrap/VBox/HeroHeader/RuleCenter"]
-custom_minimum_size = Vector2(440, 2)
+[node name="Rule" type="TextureRect" parent="TitleUI/Root/CenterWrap/VBox/HeroHeader/RuleCenter"]
+custom_minimum_size = Vector2(460, 26)
 layout_mode = 2
-color = Color(0.94, 0.76, 0.36, 0.85)
+texture = ExtResource("19_divider")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="SubtitleLabel" type="Label" parent="TitleUI/Root/CenterWrap/VBox/HeroHeader"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.9, 0.9, 0.94, 0.92)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.75)
+theme_override_colors/font_color = Color(0.94, 0.92, 0.88, 0.94)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
 theme_override_constants/shadow_offset_y = 2
-theme_override_font_sizes/font_size = 17
+theme_override_fonts/font = ExtResource("17_font_reg")
+theme_override_font_sizes/font_size = 18
 text = "Forjá tu destino en las tierras que están por despertar"
 horizontal_alignment = 1
 
 [node name="MenuPanel" type="PanelContainer" parent="TitleUI/Root/CenterWrap/VBox"]
-custom_minimum_size = Vector2(410, 0)
+custom_minimum_size = Vector2(468, 0)
 layout_mode = 2
 size_flags_horizontal = 4
-theme_override_styles/panel = SubResource("StyleBoxFlat_menu_panel")
+theme_override_styles/panel = SubResource("StyleBoxTexture_panel")
 
 [node name="Margin" type="MarginContainer" parent="TitleUI/Root/CenterWrap/VBox/MenuPanel"]
 layout_mode = 2
 
 [node name="Buttons" type="VBoxContainer" parent="TitleUI/Root/CenterWrap/VBox/MenuPanel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 14
 
 [node name="PlayButton" type="Button" parent="TitleUI/Root/CenterWrap/VBox/MenuPanel/Margin/Buttons"]
-custom_minimum_size = Vector2(0, 50)
+custom_minimum_size = Vector2(0, 58)
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.93, 0.72, 1)
-theme_override_colors/font_hover_color = Color(1, 0.97, 0.85, 1)
-theme_override_font_sizes/font_size = 17
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_primary")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_primary_hover")
-theme_override_styles/focus = SubResource("StyleBoxFlat_btn_primary_hover")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_primary_hover")
-text = "MODO OLEADA  —  Claro Medieval"
+theme_override_colors/font_color = Color(1, 0.92, 0.68, 1)
+theme_override_colors/font_hover_color = Color(1, 0.98, 0.88, 1)
+theme_override_colors/font_pressed_color = Color(0.92, 0.8, 0.52, 1)
+theme_override_colors/font_focus_color = Color(1, 0.97, 0.84, 1)
+theme_override_colors/font_outline_color = Color(0.14, 0.07, 0.01, 0.92)
+theme_override_constants/outline_size = 4
+theme_override_fonts/font = ExtResource("16_font_bold")
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxTexture_bp_normal")
+theme_override_styles/hover = SubResource("StyleBoxTexture_bp_hover")
+theme_override_styles/focus = SubResource("StyleBoxTexture_bp_hover")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_bp_pressed")
+text = "◆  MODO OLEADA  —  Claro Medieval  ◆"
 
 [node name="OpenWorldButton" type="Button" parent="TitleUI/Root/CenterWrap/VBox/MenuPanel/Margin/Buttons"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 disabled = true
-theme_override_colors/font_color = Color(0.88, 0.9, 0.94, 1)
-theme_override_colors/font_disabled_color = Color(0.6, 0.62, 0.68, 0.72)
-theme_override_font_sizes/font_size = 15
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
-theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
-theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
-text = "MUNDO LIBRE  (Próximamente)"
+theme_override_colors/font_color = Color(0.92, 0.9, 0.84, 1)
+theme_override_colors/font_hover_color = Color(1, 0.95, 0.78, 1)
+theme_override_colors/font_disabled_color = Color(0.62, 0.61, 0.59, 0.72)
+theme_override_colors/font_outline_color = Color(0.06, 0.06, 0.08, 0.85)
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = ExtResource("16_font_bold")
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBoxTexture_bs_normal")
+theme_override_styles/hover = SubResource("StyleBoxTexture_bs_hover")
+theme_override_styles/focus = SubResource("StyleBoxTexture_bs_hover")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_bs_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxTexture_bs_disabled")
+text = "◇  MUNDO LIBRE  (Próximamente)  ◇"
 
 [node name="QuitButton" type="Button" parent="TitleUI/Root/CenterWrap/VBox/MenuPanel/Margin/Buttons"]
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.86, 0.84, 0.82, 1)
+theme_override_colors/font_color = Color(0.88, 0.84, 0.78, 1)
+theme_override_colors/font_hover_color = Color(1, 0.92, 0.72, 1)
+theme_override_colors/font_outline_color = Color(0.06, 0.06, 0.08, 0.85)
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = ExtResource("16_font_bold")
 theme_override_font_sizes/font_size = 15
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
-theme_override_styles/focus = SubResource("StyleBoxFlat_btn_hover")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/normal = SubResource("StyleBoxTexture_bs_normal")
+theme_override_styles/hover = SubResource("StyleBoxTexture_bs_hover")
+theme_override_styles/focus = SubResource("StyleBoxTexture_bs_hover")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_bs_pressed")
 text = "SALIR"
 
 [node name="FooterMargin" type="MarginContainer" parent="TitleUI/Root"]
@@ -340,14 +471,16 @@ layout_mode = 2
 [node name="VersionLabel" type="Label" parent="TitleUI/Root/FooterMargin/FooterRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.76, 0.74, 0.7, 0.75)
-theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.84, 0.79, 0.7, 0.78)
+theme_override_fonts/font = ExtResource("17_font_reg")
+theme_override_font_sizes/font_size = 13
 text = "Argentum Rapture  •  Pre-Alpha"
 
 [node name="EngineLabel" type="Label" parent="TitleUI/Root/FooterMargin/FooterRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.76, 0.74, 0.7, 0.75)
-theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.84, 0.79, 0.7, 0.78)
+theme_override_fonts/font = ExtResource("17_font_reg")
+theme_override_font_sizes/font_size = 13
 text = "Godot 4.7  •  Forward Plus"
 horizontal_alignment = 2
 
