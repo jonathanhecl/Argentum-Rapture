@@ -15,7 +15,7 @@ uniform vec4 sun_color : source_color = vec4(1.0, 0.90, 0.72, 1.0);
 global uniform vec2 wind_direction;
 global uniform float wind_strength;
 global uniform float wind_speed;
-uniform float rain_intensity : hint_range(0.0, 1.0) = 0.0;
+global uniform float rain_intensity;
 
 uniform float wave_scale : hint_range(0.02, 1.0) = 0.11;
 uniform float wave_speed : hint_range(0.0, 2.0) = 0.40;

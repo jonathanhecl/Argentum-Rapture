@@ -32,6 +32,8 @@ const PRESETS: Array[Dictionary] = [
 		"fog_color": Color(0.48, 0.56, 0.60),
 		"wind_strength": 0.38,
 		"wind_speed": 1.30,
+		"cloud_coverage": 0.34,
+		"cloud_darkness": 0.0,
 		"rain": 0.0,
 		"rain_db": -60.0,
 		"wind_db": -10.0,
@@ -52,6 +54,8 @@ const PRESETS: Array[Dictionary] = [
 		"fog_color": Color(0.44, 0.49, 0.53),
 		"wind_strength": 0.88,
 		"wind_speed": 2.05,
+		"cloud_coverage": 0.74,
+		"cloud_darkness": 0.42,
 		"rain": 0.0,
 		"rain_db": -60.0,
 		"wind_db": -5.5,
@@ -72,6 +76,8 @@ const PRESETS: Array[Dictionary] = [
 		"fog_color": Color(0.36, 0.41, 0.46),
 		"wind_strength": 0.68,
 		"wind_speed": 1.75,
+		"cloud_coverage": 0.86,
+		"cloud_darkness": 0.66,
 		"rain": 0.62,
 		"rain_db": -11.0,
 		"wind_db": -7.0,
@@ -92,6 +98,8 @@ const PRESETS: Array[Dictionary] = [
 		"fog_color": Color(0.24, 0.28, 0.34),
 		"wind_strength": 1.28,
 		"wind_speed": 2.65,
+		"cloud_coverage": 0.95,
+		"cloud_darkness": 0.92,
 		"rain": 1.0,
 		"rain_db": -5.0,
 		"wind_db": -3.0,
@@ -108,7 +116,10 @@ var current_state: int = WeatherState.CLEAR_BREEZE
 var current_wind_dir: Vector2 = Vector2(0.82, 0.57).normalized()
 var current_wind_strength: float = 0.38
 var current_wind_speed: float = 1.30
+var current_cloud_coverage: float = 0.34
+var current_cloud_darkness: float = 0.0
 var current_rain: float = 0.0
+var current_wetness: float = 0.0
 
 var _target_speed: float = 0.14
 var _state_timer: float = 75.0
@@ -134,6 +145,7 @@ var _rng := RandomNumberGenerator.new()
 var _sun: DirectionalLight3D = null
 var _env: Environment = null
 var _sky_mat: ProceduralSkyMaterial = null
+var _sky_shader_mat: ShaderMaterial = null
 var _wind_audio: AudioStreamPlayer = null
 var _birds_audio: AudioStreamPlayer = null
 var _rain_audio: AudioStreamPlayer = null
@@ -143,7 +155,6 @@ var _player: Node3D = null
 var _class_selector: Control = null
 
 var _wind_materials: Array[ShaderMaterial] = []
-var _water_material: ShaderMaterial = null
 var _shared_convert_cache: Dictionary = {}
 var _rain_particles: GPUParticles3D = null
 var _rain_process: ParticleProcessMaterial = null
@@ -151,7 +162,11 @@ var _leaf_particles: GPUParticles3D = null
 var _leaf_process: ParticleProcessMaterial = null
 var _indoor_muffle: float = 0.0
 var _ominous_sky_factor: float = 0.0
+var _last_applied_cloud_cov: float = -1.0
+var _last_applied_cloud_dark: float = -1.0
 var _last_applied_rain: float = -1.0
+var _last_applied_wetness: float = -1.0
+var _last_applied_flash: float = -1.0
 var _sky_update_accum: float = 0.25
 var _last_sky_top: Color = Color(-1.0, -1.0, -1.0)
 var _last_sky_horizon: Color = Color(-1.0, -1.0, -1.0)
@@ -179,8 +194,11 @@ func _bind_scene_references() -> void:
 	var world_env := root.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if world_env != null and world_env.environment != null:
 		_env = world_env.environment
-		if _env.sky != null and _env.sky.sky_material is ProceduralSkyMaterial:
-			_sky_mat = _env.sky.sky_material as ProceduralSkyMaterial
+		if _env.sky != null:
+			if _env.sky.sky_material is ShaderMaterial:
+				_sky_shader_mat = _env.sky.sky_material as ShaderMaterial
+			elif _env.sky.sky_material is ProceduralSkyMaterial:
+				_sky_mat = _env.sky.sky_material as ProceduralSkyMaterial
 
 	_wind_audio = root.get_node_or_null("AmbientWind") as AudioStreamPlayer
 	_birds_audio = root.get_node_or_null("AmbientBirds") as AudioStreamPlayer
@@ -194,19 +212,8 @@ func _bind_scene_references() -> void:
 
 func _collect_wind_materials(root: Node) -> void:
 	_wind_materials.clear()
-	_water_material = null
 	_shared_convert_cache.clear()
 	var seen: Dictionary = {}
-
-	for node in get_tree().get_nodes_in_group("wind_responsive"):
-		if node.has_method("get_wind_materials"):
-			var list: Array = node.get_wind_materials()
-			for item in list:
-				if item is ShaderMaterial and not seen.has(item):
-					seen[item] = true
-					_wind_materials.append(item)
-					if item.shader != null and item.shader.resource_path.ends_with("lagoon_water.gdshader"):
-						_water_material = item
 
 	var env_node := root.get_node_or_null("Environment")
 	if env_node != null:
@@ -403,7 +410,10 @@ func set_weather(state_index: int, immediate: bool = false) -> void:
 		_cur_fog_color = p["fog_color"]
 		current_wind_strength = float(p["wind_strength"])
 		current_wind_speed = float(p["wind_speed"])
+		current_cloud_coverage = float(p["cloud_coverage"])
+		current_cloud_darkness = float(p["cloud_darkness"])
 		current_rain = float(p["rain"])
+		current_wetness = clampf(current_rain * 1.15, 0.0, 1.0)
 		_cur_rain_db = float(p["rain_db"])
 		_cur_wind_db = float(p["wind_db"])
 		_cur_bird_db = float(p["bird_db"])
@@ -451,7 +461,15 @@ func _process(delta: float) -> void:
 	_cur_fog_color = _cur_fog_color.lerp(p["fog_color"], k)
 	current_wind_strength = lerpf(current_wind_strength, float(p["wind_strength"]), k)
 	current_wind_speed = lerpf(current_wind_speed, float(p["wind_speed"]), k)
+	current_cloud_coverage = lerpf(current_cloud_coverage, float(p["cloud_coverage"]), k)
+	current_cloud_darkness = lerpf(current_cloud_darkness, float(p["cloud_darkness"]), k)
 	current_rain = lerpf(current_rain, float(p["rain"]), k)
+	var manual_fast := 1.8 if _target_speed > 0.25 else 1.0
+	if current_rain > 0.05:
+		var target_wet := clampf(current_rain * 1.15, 0.0, 1.0)
+		current_wetness = move_toward(current_wetness, target_wet, (0.055 + current_rain * 0.075) * manual_fast * delta)
+	else:
+		current_wetness = move_toward(current_wetness, 0.0, 0.03 * (2.5 if _target_speed > 0.25 else 1.0) * delta)
 	_cur_rain_db = lerpf(_cur_rain_db, float(p["rain_db"]), k)
 	_cur_wind_db = lerpf(_cur_wind_db, float(p["wind_db"]), k)
 	_cur_bird_db = lerpf(_cur_bird_db, float(p["bird_db"]), k)
@@ -492,10 +510,16 @@ func _apply_all(delta: float) -> void:
 	var target_sky_horizon := _cur_sky_horizon.lerp(Color(0.82, 0.34, 0.14, 1.0), _ominous_sky_factor).lerp(Color(0.76, 0.84, 0.94), _lightning_flash * 0.55)
 	var target_fog_color := _cur_fog_color.lerp(Color(0.62, 0.34, 0.22, 1.0), _ominous_sky_factor * 0.85)
 
-	if _sky_mat != null and (flash_active or _sky_dirty or _sky_update_accum >= 0.25):
+	if (_sky_shader_mat != null or _sky_mat != null) and (flash_active or _sky_dirty or _sky_update_accum >= 0.25):
 		if flash_active or _sky_dirty or _color_diff(target_sky_top, _last_sky_top) > 0.003 or _color_diff(target_sky_horizon, _last_sky_horizon) > 0.003:
-			_sky_mat.sky_top_color = target_sky_top
-			_sky_mat.sky_horizon_color = target_sky_horizon
+			if _sky_shader_mat != null:
+				_sky_shader_mat.set_shader_parameter("sky_top_color", target_sky_top)
+				_sky_shader_mat.set_shader_parameter("sky_horizon_color", target_sky_horizon)
+				if _sun != null:
+					_sky_shader_mat.set_shader_parameter("sun_tint", _sun.light_color)
+			elif _sky_mat != null:
+				_sky_mat.sky_top_color = target_sky_top
+				_sky_mat.sky_horizon_color = target_sky_horizon
 			_last_sky_top = target_sky_top
 			_last_sky_horizon = target_sky_horizon
 		if _sky_update_accum >= 0.25:
@@ -520,9 +544,21 @@ func _apply_all(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"wind_strength", live_wind_strength)
 	RenderingServer.global_shader_parameter_set(&"wind_speed", current_wind_speed)
 
-	if _water_material != null and is_instance_valid(_water_material) and absf(current_rain - _last_applied_rain) > 0.002:
-		_water_material.set_shader_parameter("rain_intensity", current_rain)
+	if absf(current_cloud_coverage - _last_applied_cloud_cov) > 0.0005:
+		RenderingServer.global_shader_parameter_set(&"cloud_coverage", current_cloud_coverage)
+		_last_applied_cloud_cov = current_cloud_coverage
+	if absf(current_cloud_darkness - _last_applied_cloud_dark) > 0.0005:
+		RenderingServer.global_shader_parameter_set(&"cloud_darkness", current_cloud_darkness)
+		_last_applied_cloud_dark = current_cloud_darkness
+	if absf(current_rain - _last_applied_rain) > 0.0005:
+		RenderingServer.global_shader_parameter_set(&"rain_intensity", current_rain)
 		_last_applied_rain = current_rain
+	if absf(current_wetness - _last_applied_wetness) > 0.0005:
+		RenderingServer.global_shader_parameter_set(&"rain_wetness", current_wetness)
+		_last_applied_wetness = current_wetness
+	if absf(_lightning_flash - _last_applied_flash) > 0.0005:
+		RenderingServer.global_shader_parameter_set(&"lightning_flash", _lightning_flash)
+		_last_applied_flash = _lightning_flash
 
 	if _rain_particles != null and _rain_process != null:
 		if _player != null and is_instance_valid(_player):

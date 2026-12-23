@@ -52,3 +52,23 @@ wind_speed={
 "type": "float",
 "value": 1.35
 }
+cloud_coverage={
+"type": "float",
+"value": 0.34
+}
+cloud_darkness={
+"type": "float",
+"value": 0.0
+}
+rain_intensity={
+"type": "float",
+"value": 0.0
+}
+rain_wetness={
+"type": "float",
+"value": 0.0
+}
+lightning_flash={
+"type": "float",
+"value": 0.0
+}

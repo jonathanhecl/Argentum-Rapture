@@ -5,6 +5,8 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D roughness_tex : filter_linear_mipmap, repeat_enable;
 
+global uniform float rain_wetness;
+
 uniform float uv_scale : hint_range(0.05, 2.0) = 0.34;
 uniform float normal_strength : hint_range(0.0, 2.0) = 0.72;
 uniform vec4 dry_tint : source_color = vec4(1.0, 0.97, 0.90, 1.0);
@@ -39,7 +41,7 @@ void fragment() {
 	// COLOR.r = grass-to-sand blend alpha, COLOR.g = shoreline wetness mask
 	float sand_alpha = smoothstep(0.02, 0.94, COLOR.r);
 	float swash = sin(TIME * 1.45 - v_world_pos.x * 0.65 + v_world_pos.z * 0.25) * 0.08;
-	float wetness = clamp(COLOR.g + swash * smoothstep(0.15, 0.65, COLOR.g), 0.0, 1.0);
+	float wetness = clamp(COLOR.g + swash * smoothstep(0.15, 0.65, COLOR.g) + rain_wetness * 0.55, 0.0, 1.0);
 
 	ALBEDO = mix(alb, alb * wet_tint.rgb, wetness);
 	NORMAL_MAP = nrm;

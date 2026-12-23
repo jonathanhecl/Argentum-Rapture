@@ -12,6 +12,11 @@ const LAGOON_SCRIPT: Script = preload("res://scripts/world/lagoon_shore.gd")
 @export var fern_count: int = 240
 @export var flower_count: int = 380
 @export var reed_count: int = 200
+@export var pebble_count: int = 260
+@export var leaf_litter_count: int = 220
+@export var use_lagoon_exclusion: bool = true
+@export var scatter_bounds_min: Vector2 = Vector2(-19.4, -19.4)
+@export var scatter_bounds_max: Vector2 = Vector2(19.4, 19.4)
 
 # Obstacles kept clear of grass/flowers (center XZ, exclusion radius)
 const CLEAR_ZONES: Array = [
@@ -50,7 +55,10 @@ func _ready() -> void:
 	_build_meadow_grass(rng)
 	_build_forest_ferns(rng)
 	_build_wildflowers(rng)
-	_build_shore_reeds(rng)
+	if use_lagoon_exclusion:
+		_build_shore_reeds(rng)
+	_build_ground_pebbles(rng)
+	_build_fallen_leaves(rng)
 
 
 func _is_blocked(pos: Vector2) -> bool:
@@ -274,12 +282,12 @@ func _build_meadow_grass(rng: RandomNumberGenerator) -> void:
 
 	while transforms.size() < grass_count and attempts < grass_count * 6:
 		attempts += 1
-		var px: float = rng.randf_range(-19.4, 19.4)
-		var pz: float = rng.randf_range(-19.4, 19.4)
+		var px: float = rng.randf_range(scatter_bounds_min.x, scatter_bounds_max.x)
+		var pz: float = rng.randf_range(scatter_bounds_min.y, scatter_bounds_max.y)
 		var p2 := Vector2(px, pz)
 		if _is_blocked(p2):
 			continue
-		var wd: float = LAGOON_SCRIPT.get_water_distance(Vector3(px, 0.0, pz))
+		var wd: float = LAGOON_SCRIPT.get_water_distance(Vector3(px, 0.0, pz)) if use_lagoon_exclusion else 10.0
 		if wd < 4.1:
 			continue
 		# Organic meadow clump density modulation
@@ -287,7 +295,7 @@ func _build_meadow_grass(rng: RandomNumberGenerator) -> void:
 		if rng.randf() > (0.35 + clump * 0.65):
 			continue
 		# Taper grass height naturally at the grass-to-sand transition (4.1..5.4m)
-		var shore_taper: float = clampf((wd - 4.1) / 1.3, 0.35, 1.0)
+		var shore_taper: float = clampf((wd - 4.1) / 1.3, 0.35, 1.0) if use_lagoon_exclusion else 1.0
 		var sy: float = rng.randf_range(0.75, 1.48) * shore_taper
 		var sxz: float = rng.randf_range(0.85, 1.35)
 		var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sxz, sy, sxz))
@@ -326,11 +334,11 @@ func _build_forest_ferns(rng: RandomNumberGenerator) -> void:
 		var ang: float = rng.randf_range(0.0, TAU)
 		var dist: float = rng.randf_range(0.95, 2.95)
 		var p2 := anchor + Vector2(cos(ang), sin(ang)) * dist
-		if absf(p2.x) > 19.3 or absf(p2.y) > 19.3:
+		if p2.x < scatter_bounds_min.x or p2.x > scatter_bounds_max.x or p2.y < scatter_bounds_min.y or p2.y > scatter_bounds_max.y:
 			continue
 		if _is_blocked(p2):
 			continue
-		if LAGOON_SCRIPT.get_water_distance(Vector3(p2.x, 0.0, p2.y)) < 4.2:
+		if use_lagoon_exclusion and LAGOON_SCRIPT.get_water_distance(Vector3(p2.x, 0.0, p2.y)) < 4.2:
 			continue
 
 		var s: float = rng.randf_range(0.75, 1.45)
@@ -369,12 +377,12 @@ func _build_wildflowers(rng: RandomNumberGenerator) -> void:
 
 	while transforms.size() < flower_count and attempts < flower_count * 8:
 		attempts += 1
-		var px: float = rng.randf_range(-18.5, 18.5)
-		var pz: float = rng.randf_range(-18.5, 18.5)
+		var px: float = rng.randf_range(scatter_bounds_min.x + 0.9, scatter_bounds_max.x - 0.9)
+		var pz: float = rng.randf_range(scatter_bounds_min.y + 0.9, scatter_bounds_max.y - 0.9)
 		var p2 := Vector2(px, pz)
 		if _is_blocked(p2):
 			continue
-		if LAGOON_SCRIPT.get_water_distance(Vector3(px, 0.0, pz)) < 4.5:
+		if use_lagoon_exclusion and LAGOON_SCRIPT.get_water_distance(Vector3(px, 0.0, pz)) < 4.5:
 			continue
 		var cluster: float = 0.5 + 0.5 * sin(px * 0.65 - pz * 0.45)
 		if rng.randf() > (0.25 + cluster * 0.75):
@@ -438,4 +446,174 @@ func _build_shore_reeds(rng: RandomNumberGenerator) -> void:
 	mmi.multimesh = mm
 	mmi.material_override = _make_grass_material(0.18, 1.25, Color(0.28, 0.34, 0.12))
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	add_child(mmi)
+
+
+func _build_pebble_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	# Low-poly flattened faceted stone (8 tris)
+	var top := Vector3(0.0, 0.042, 0.0)
+	var ring: Array[Vector3] = [
+		Vector3(0.068, 0.0, 0.015),
+		Vector3(0.018, 0.0, 0.062),
+		Vector3(-0.065, 0.0, 0.025),
+		Vector3(-0.022, 0.0, -0.058),
+	]
+	var top_col := Color(0.68, 0.67, 0.63)
+	var side_col := Color(0.46, 0.45, 0.42)
+	for i in range(ring.size()):
+		var p0: Vector3 = ring[i]
+		var p1: Vector3 = ring[(i + 1) % ring.size()]
+		var nrm := (p1 - p0).cross(top - p0).normalized()
+		if nrm.y < 0.0:
+			nrm = -nrm
+		st.set_color(top_col); st.set_normal(nrm); st.add_vertex(top)
+		st.set_color(side_col); st.set_normal(nrm); st.add_vertex(p1)
+		st.set_color(side_col); st.set_normal(nrm); st.add_vertex(p0)
+
+	return st.commit()
+
+
+func _build_leaf_cluster_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	# Cluster of 3 flat resting autumn/olive leaves (6 tris) lying on Y=0.012
+	var leaf_cols: Array[Color] = [
+		Color(0.56, 0.44, 0.18),
+		Color(0.46, 0.34, 0.14),
+		Color(0.36, 0.42, 0.16),
+	]
+	for i in range(3):
+		var a: float = float(i) * 2.1 + 0.3
+		var c := Vector3(cos(a) * 0.075, 0.012 + float(i) * 0.002, sin(a) * 0.075)
+		var dir := Vector3(cos(a + 0.5), 0.0, sin(a + 0.5))
+		var side := Vector3(-dir.z, 0.0, dir.x) * 0.028
+		var col: Color = leaf_cols[i]
+		var p0 := c - dir * 0.055
+		var p1 := c + side
+		var p2 := c + dir * 0.055
+		var p3 := c - side
+		st.set_color(col); st.set_normal(Vector3.UP); st.add_vertex(p0)
+		st.set_color(col); st.set_normal(Vector3.UP); st.add_vertex(p1)
+		st.set_color(col); st.set_normal(Vector3.UP); st.add_vertex(p2)
+		st.set_color(col); st.set_normal(Vector3.UP); st.add_vertex(p0)
+		st.set_color(col); st.set_normal(Vector3.UP); st.add_vertex(p2)
+		st.set_color(col); st.set_normal(Vector3.UP); st.add_vertex(p3)
+
+	return st.commit()
+
+
+func _build_ground_pebbles(rng: RandomNumberGenerator) -> void:
+	if pebble_count <= 0:
+		return
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	var attempts: int = 0
+
+	while transforms.size() < pebble_count and attempts < pebble_count * 8:
+		attempts += 1
+		var p2: Vector2
+		if rng.randf() < 0.45:
+			# Bias stones near the stone path corridor and rock/tree anchors
+			var anchor: Vector2 = FERN_ANCHORS[rng.randi() % FERN_ANCHORS.size()]
+			var ang: float = rng.randf_range(0.0, TAU)
+			p2 = anchor + Vector2(cos(ang), sin(ang)) * rng.randf_range(0.85, 2.8)
+		else:
+			p2 = Vector2(
+				rng.randf_range(scatter_bounds_min.x, scatter_bounds_max.x),
+				rng.randf_range(scatter_bounds_min.y, scatter_bounds_max.y)
+			)
+		if p2.x < scatter_bounds_min.x or p2.x > scatter_bounds_max.x or p2.y < scatter_bounds_min.y or p2.y > scatter_bounds_max.y:
+			continue
+		if _is_blocked(p2):
+			continue
+		if use_lagoon_exclusion and LAGOON_SCRIPT.get_water_distance(Vector3(p2.x, 0.0, p2.y)) < 1.8:
+			continue
+
+		var sx: float = rng.randf_range(0.7, 1.9)
+		var sy: float = rng.randf_range(0.55, 1.25)
+		var sz: float = rng.randf_range(0.7, 1.8)
+		var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sx, sy, sz))
+		transforms.append(Transform3D(basis, Vector3(p2.x, 0.0, p2.y)))
+		var shade: float = rng.randf_range(0.72, 1.15)
+		var warm: float = rng.randf_range(0.92, 1.08)
+		colors.append(Color(shade * warm, shade, shade * 0.94, 1.0))
+
+	if transforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _build_pebble_mesh()
+	mm.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		mm.set_instance_transform(i, transforms[i])
+		mm.set_instance_color(i, colors[i])
+
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.88
+	mat.metallic_specular = 0.35
+
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "GroundPebbles"
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = 28.0
+	add_child(mmi)
+
+
+func _build_fallen_leaves(rng: RandomNumberGenerator) -> void:
+	if leaf_litter_count <= 0:
+		return
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	var attempts: int = 0
+
+	while transforms.size() < leaf_litter_count and attempts < leaf_litter_count * 8:
+		attempts += 1
+		var anchor: Vector2 = FERN_ANCHORS[rng.randi() % FERN_ANCHORS.size()]
+		var ang: float = rng.randf_range(0.0, TAU)
+		var dist: float = rng.randf_range(0.65, 3.6)
+		var p2 := anchor + Vector2(cos(ang), sin(ang)) * dist
+		if p2.x < scatter_bounds_min.x or p2.x > scatter_bounds_max.x or p2.y < scatter_bounds_min.y or p2.y > scatter_bounds_max.y:
+			continue
+		if _is_blocked(p2):
+			continue
+		if use_lagoon_exclusion and LAGOON_SCRIPT.get_water_distance(Vector3(p2.x, 0.0, p2.y)) < 4.2:
+			continue
+
+		var s: float = rng.randf_range(0.85, 1.85)
+		var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(s, 1.0, s))
+		transforms.append(Transform3D(basis, Vector3(p2.x, 0.002, p2.y)))
+		var tone: float = rng.randf_range(0.78, 1.18)
+		var hue: float = rng.randf_range(0.88, 1.15)
+		colors.append(Color(tone * hue, tone, tone * 0.85, 1.0))
+
+	if transforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _build_leaf_cluster_mesh()
+	mm.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		mm.set_instance_transform(i, transforms[i])
+		mm.set_instance_color(i, colors[i])
+
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.roughness = 0.78
+
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "FallenLeavesTwigs"
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = 28.0
 	add_child(mmi)

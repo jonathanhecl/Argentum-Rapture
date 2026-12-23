@@ -9,7 +9,7 @@ extends Node3D
 const WATER_SHADER: Shader = preload("res://assets/shaders/lagoon_water.gdshader")
 const SEABED_SHADER: Shader = preload("res://assets/shaders/shore_seabed.gdshader")
 const SAND_SHADER: Shader = preload("res://assets/shaders/shore_sand.gdshader")
-const GROUND_CUTOUT_SHADER: Shader = preload("res://assets/shaders/lagoon_ground_cutout.gdshader")
+const GROUND_CUTOUT_SHADER: Shader = preload("res://assets/shaders/world_ground_cutout.gdshader")
 const WATER_NORM_A: Texture2D = preload("res://assets/textures/water_normal_a.png")
 const WATER_NORM_B: Texture2D = preload("res://assets/textures/water_normal_b.png")
 const SAND_ALBEDO: Texture2D = preload("res://assets/textures/shore_sand_albedo.png")
@@ -55,7 +55,6 @@ static func get_shore_x_for_z(z: float, target_dist: float = 0.0) -> float:
 
 
 func _ready() -> void:
-	add_to_group("wind_responsive")
 	_clear_generated()
 	_build_beach_and_seabed()
 	_build_water_surface()
@@ -65,12 +64,6 @@ func _ready() -> void:
 		_build_sand_collision_and_sensors()
 		_build_water_barrier()
 		_build_lagoon_audio()
-
-
-func get_wind_materials() -> Array[ShaderMaterial]:
-	if _water_material != null:
-		return [_water_material]
-	return []
 
 
 func _clear_generated() -> void:
@@ -300,10 +293,10 @@ func _apply_cutout_recursive(node: Node) -> void:
 			else:
 				mat.set_shader_parameter("has_roughness_tex", false)
 			mat.set_shader_parameter("albedo_color", std.albedo_color)
-			mat.set_shader_parameter("uv_scale", Vector2(std.uv1_scale.x, std.uv1_scale.y))
 			mat.set_shader_parameter("normal_scale", std.normal_scale if std.normal_enabled else 0.0)
 			mat.set_shader_parameter("roughness_val", std.roughness)
 			mat.set_shader_parameter("specular_val", std.metallic_specular)
+			mat.set_shader_parameter("dry_rect", Vector4(0.0, -9.2, 3.5, 3.9))
 			mat.set_shader_parameter("basin_center", BASIN_CENTER)
 			mat.set_shader_parameter("basin_radii", Vector2(BASIN_RX, BASIN_RZ))
 			mat.set_shader_parameter("cutout_wd", 1.2)

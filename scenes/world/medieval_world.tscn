@@ -32,16 +32,18 @@
 [ext_resource type="Script" path="res://scripts/world/foliage_scatter.gd" id="29_foliage_scatter"]
 [ext_resource type="PackedScene" path="res://scenes/assets/horse.tscn" id="30_horse"]
 [ext_resource type="Script" path="res://scripts/world/weather_system.gd" id="30_weather_system"]
+[ext_resource type="Shader" path="res://assets/shaders/dynamic_sky.gdshader" id="31_dynamic_sky"]
 
-[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_day"]
-sky_top_color = Color(0.14, 0.3, 0.58, 1)
-sky_horizon_color = Color(0.72, 0.68, 0.6, 1)
-ground_bottom_color = Color(0.08, 0.11, 0.07, 1)
-ground_horizon_color = Color(0.32, 0.36, 0.28, 1)
-sun_angle_max = 0.0
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_dynamic_sky"]
+shader = ExtResource("31_dynamic_sky")
+shader_parameter/sky_top_color = Color(0.14, 0.3, 0.58, 1)
+shader_parameter/sky_horizon_color = Color(0.72, 0.68, 0.6, 1)
+shader_parameter/ground_bottom_color = Color(0.08, 0.11, 0.07, 1)
+shader_parameter/ground_horizon_color = Color(0.32, 0.36, 0.28, 1)
+shader_parameter/sun_tint = Color(1, 0.9, 0.75, 1)
 
 [sub_resource type="Sky" id="Sky_day"]
-sky_material = SubResource("ProceduralSkyMaterial_day")
+sky_material = SubResource("ShaderMaterial_dynamic_sky")
 process_mode = 2
 radiance_size = 1
 
