@@ -13,6 +13,8 @@ var _pickup_audio: AudioStreamPlayer3D = null
 
 func _ready() -> void:
 	add_to_group("health_hearts")
+	if _spin_pivot != null:
+		_spin_pivot.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_pickup_area.body_entered.connect(_on_body_entered)
 
 	_pickup_audio = AudioStreamPlayer3D.new()

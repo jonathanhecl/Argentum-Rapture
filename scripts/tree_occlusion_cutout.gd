@@ -1,39 +1,50 @@
 class_name TreeOcclusionCutout
 extends StaticBody3D
-## Applies a circular dithered cutout shader to tree surfaces when they block
-## the active camera's line of sight to the player.
+## Smoothly fades the entire blocking tree to semi-transparency while leaving
+## a 100% clear circular window around the player. Uses an opaque Early-Z-friendly
+## wind shader when unblocked and swaps to a two-pass fade shader + shadow proxy
+## only while actively occluding the active camera.
 
-const CUTOUT_SHADER: Shader = preload("res://assets/shaders/cabin_roof_cutout.gdshader")
+const OPAQUE_WIND_SHADER: Shader = preload("res://assets/shaders/foliage_wind.gdshader")
+const FADE_DEPTH_SHADER: Shader = preload("res://assets/shaders/occlusion_fade_depth.gdshader")
+const FADE_COLOR_SHADER: Shader = preload("res://assets/shaders/occlusion_fade.gdshader")
 
-@export var cutout_inner_radius: float = 1.05
-@export var cutout_outer_radius: float = 1.90
+@export var cutout_inner_radius: float = 1.15
+@export var cutout_outer_radius: float = 1.48
+@export var object_fade_alpha: float = 0.22
 @export var fade_in_speed: float = 9.0
 @export var fade_out_speed: float = 5.5
-@export var active_distance: float = 10.0
+@export var active_distance: float = 14.0
 
-var _cutout_materials: Array[ShaderMaterial] = []
+static var _shared_opaque_materials: Dictionary = {}
+
+var _surface_entries: Array[Dictionary] = []
+var _fade_depth_materials: Array[ShaderMaterial] = []
+var _fade_color_materials: Array[ShaderMaterial] = []
+var _visual_meshes: Array[MeshInstance3D] = []
+var _shadow_proxies: Array[MeshInstance3D] = []
 var _surface_occluders: Array[Dictionary] = []
-var _converted_materials: Dictionary = {}
 var _cutout_strength: float = 0.0
+var _fade_mode_active: bool = false
+var _player: Node3D = null
 
 
 func _ready() -> void:
-	add_to_group("wind_responsive")
 	var model := get_node_or_null("Model")
 	if model != null:
-		_setup_cutout_materials(model)
+		_setup_materials(model)
 
 
-func get_wind_materials() -> Array[ShaderMaterial]:
-	return _cutout_materials
-
-
-func _setup_cutout_materials(root: Node) -> void:
+func _setup_materials(root: Node) -> void:
 	if root == null:
 		return
 	if root is MeshInstance3D:
 		var mi := root as MeshInstance3D
 		if mi.mesh != null and mi.material_override == null:
+			var converted_any := false
+			var fade_by_std: Dictionary = {}
+			var proxy_surfaces: Array[Dictionary] = []
+
 			for surf_idx in mi.mesh.get_surface_count():
 				var active_mat := mi.get_active_material(surf_idx)
 				if not (active_mat is StandardMaterial3D):
@@ -42,15 +53,30 @@ func _setup_cutout_materials(root: Node) -> void:
 				if std_mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 					continue
 
-				var shader_mat: ShaderMaterial
-				if _converted_materials.has(std_mat):
-					shader_mat = _converted_materials[std_mat] as ShaderMaterial
+				converted_any = true
+				var opaque_mat := _get_or_create_shared_opaque_material(std_mat)
+				var depth_mat: ShaderMaterial
+				if fade_by_std.has(std_mat):
+					depth_mat = fade_by_std[std_mat] as ShaderMaterial
 				else:
-					shader_mat = _convert_standard_material(std_mat)
-					_converted_materials[std_mat] = shader_mat
-					_cutout_materials.append(shader_mat)
+					var pair := _create_fade_material_pair(std_mat)
+					depth_mat = pair["depth"] as ShaderMaterial
+					var color_mat := pair["color"] as ShaderMaterial
+					fade_by_std[std_mat] = depth_mat
+					_fade_depth_materials.append(depth_mat)
+					_fade_color_materials.append(color_mat)
 
-				mi.set_surface_override_material(surf_idx, shader_mat)
+				mi.set_surface_override_material(surf_idx, opaque_mat)
+				_surface_entries.append({
+					"mesh": mi,
+					"surf_idx": surf_idx,
+					"opaque": opaque_mat,
+					"fade": depth_mat,
+				})
+				proxy_surfaces.append({
+					"surf_idx": surf_idx,
+					"opaque": opaque_mat,
+				})
 
 				var arrays := mi.mesh.surface_get_arrays(surf_idx)
 				if arrays.size() > Mesh.ARRAY_VERTEX and arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array:
@@ -61,17 +87,75 @@ func _setup_cutout_materials(root: Node) -> void:
 							surf_aabb = surf_aabb.expand(verts[i])
 						_surface_occluders.append({
 							"mesh": mi,
-							"aabb": surf_aabb,
+							"local_aabb": surf_aabb,
+							"cached_xf": Transform3D(),
+							"inv_xf": Transform3D(),
+							"world_aabb": AABB(),
+							"cache_valid": false,
 						})
 
+			if converted_any:
+				_visual_meshes.append(mi)
+				var proxy := MeshInstance3D.new()
+				proxy.name = mi.name + "_ShadowProxy"
+				proxy.mesh = mi.mesh
+				proxy.transform = mi.transform
+				proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				proxy.visible = false
+				for ps in proxy_surfaces:
+					proxy.set_surface_override_material(int(ps["surf_idx"]), ps["opaque"] as ShaderMaterial)
+				mi.get_parent().add_child.call_deferred(proxy)
+				_shadow_proxies.append(proxy)
+
 	for child in root.get_children():
-		_setup_cutout_materials(child)
+		_setup_materials(child)
 
 
-func _convert_standard_material(sm: StandardMaterial3D) -> ShaderMaterial:
+func _get_or_create_shared_opaque_material(sm: StandardMaterial3D) -> ShaderMaterial:
+	var key: int = sm.get_instance_id()
+	if _shared_opaque_materials.has(key):
+		var cached := _shared_opaque_materials[key] as ShaderMaterial
+		if cached != null and is_instance_valid(cached):
+			return cached
 	var mat := ShaderMaterial.new()
-	mat.shader = CUTOUT_SHADER
+	mat.shader = OPAQUE_WIND_SHADER
+	_populate_pbr_params(mat, sm)
+	var is_foliage := sm.resource_name.to_lower().contains("foliage")
+	mat.set_shader_parameter("wind_sway_amount", 0.24)
+	mat.set_shader_parameter("wind_height_scale", 4.6)
+	mat.set_shader_parameter("wind_leaf_flutter", 0.055 if is_foliage else 0.0)
+	_shared_opaque_materials[key] = mat
+	return mat
 
+
+func _create_fade_material_pair(sm: StandardMaterial3D) -> Dictionary:
+	var is_foliage := sm.resource_name.to_lower().contains("foliage")
+	var flutter := 0.055 if is_foliage else 0.0
+
+	var color_mat := ShaderMaterial.new()
+	color_mat.shader = FADE_COLOR_SHADER
+	color_mat.render_priority = 11
+	_populate_pbr_params(color_mat, sm)
+	color_mat.set_shader_parameter("wind_sway_amount", 0.24)
+	color_mat.set_shader_parameter("wind_height_scale", 4.6)
+	color_mat.set_shader_parameter("wind_leaf_flutter", flutter)
+	color_mat.set_shader_parameter("object_fade_alpha", object_fade_alpha)
+	color_mat.set_shader_parameter("use_feet_mask", false)
+
+	var depth_mat := ShaderMaterial.new()
+	depth_mat.shader = FADE_DEPTH_SHADER
+	depth_mat.render_priority = 10
+	depth_mat.next_pass = color_mat
+	depth_mat.set_shader_parameter("wind_sway_amount", 0.24)
+	depth_mat.set_shader_parameter("wind_height_scale", 4.6)
+	depth_mat.set_shader_parameter("wind_leaf_flutter", flutter)
+	depth_mat.set_shader_parameter("object_fade_alpha", object_fade_alpha)
+	depth_mat.set_shader_parameter("use_feet_mask", false)
+
+	return {"depth": depth_mat, "color": color_mat}
+
+
+func _populate_pbr_params(mat: ShaderMaterial, sm: StandardMaterial3D) -> void:
 	mat.set_shader_parameter("albedo_color", sm.albedo_color)
 	if sm.albedo_texture != null:
 		mat.set_shader_parameter("albedo_texture", sm.albedo_texture)
@@ -114,13 +198,6 @@ func _convert_standard_material(sm: StandardMaterial3D) -> ShaderMaterial:
 	mat.set_shader_parameter("uv1_scale", sm.uv1_scale)
 	mat.set_shader_parameter("uv1_offset", sm.uv1_offset)
 
-	var is_foliage := sm.resource_name.to_lower().contains("foliage")
-	mat.set_shader_parameter("wind_sway_amount", 0.24)
-	mat.set_shader_parameter("wind_height_scale", 4.6)
-	mat.set_shader_parameter("wind_leaf_flutter", 0.055 if is_foliage else 0.0)
-
-	return mat
-
 
 func _channel_to_vec4(channel: BaseMaterial3D.TextureChannel) -> Vector4:
 	match channel:
@@ -139,42 +216,83 @@ func _channel_to_vec4(channel: BaseMaterial3D.TextureChannel) -> Vector4:
 
 
 func _process(delta: float) -> void:
-	if _cutout_materials.is_empty():
+	if _surface_entries.is_empty():
 		return
-	var tree := get_tree()
 	var viewport := get_viewport()
-	if tree == null or viewport == null:
+	if viewport == null:
 		return
-	var player := tree.get_first_node_in_group("player") as Node3D
+	if _player == null or not is_instance_valid(_player):
+		var tree := get_tree()
+		if tree == null:
+			return
+		_player = tree.get_first_node_in_group("player") as Node3D
 	var active_cam := viewport.get_camera_3d()
-	if player == null or active_cam == null:
+	if _player == null or active_cam == null:
 		return
 
-	if player.global_position.distance_squared_to(global_position) > active_distance * active_distance:
-		if _cutout_strength <= 0.001:
+	if _player.global_position.distance_squared_to(global_position) > active_distance * active_distance:
+		if not _fade_mode_active:
 			return
 		_cutout_strength = move_toward(_cutout_strength, 0.0, fade_out_speed * delta)
-		_apply_cutout_params(active_cam.global_position, player)
+		if _cutout_strength <= 0.001:
+			_cutout_strength = 0.0
+			_set_fade_mode(false)
+			return
+		_apply_cutout_params(active_cam.global_position, _player)
 		return
 
 	var cam_pos := active_cam.global_position
-	var blocked := _is_blocking_player(cam_pos, player)
+	var blocked := _is_blocking_player(cam_pos, _player)
 	var target_strength := 1.0 if blocked else 0.0
 	var rate := fade_in_speed if target_strength > _cutout_strength else fade_out_speed
 	_cutout_strength = move_toward(_cutout_strength, target_strength, rate * delta)
-	_apply_cutout_params(cam_pos, player)
+
+	if _cutout_strength > 0.001:
+		if not _fade_mode_active:
+			_set_fade_mode(true)
+		_apply_cutout_params(cam_pos, _player)
+	elif _fade_mode_active:
+		_cutout_strength = 0.0
+		_set_fade_mode(false)
+
+
+func _set_fade_mode(active: bool) -> void:
+	_fade_mode_active = active
+	for entry in _surface_entries:
+		var mi := entry["mesh"] as MeshInstance3D
+		if mi != null and is_instance_valid(mi):
+			mi.set_surface_override_material(
+				int(entry["surf_idx"]),
+				entry["fade" if active else "opaque"] as ShaderMaterial
+			)
+	var shadow_mode := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if active else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for mi in _visual_meshes:
+		if mi != null and is_instance_valid(mi):
+			mi.cast_shadow = shadow_mode
+	for proxy in _shadow_proxies:
+		if proxy != null and is_instance_valid(proxy):
+			proxy.visible = active
 
 
 func _apply_cutout_params(cam_pos: Vector3, player: Node3D) -> void:
 	var target_pos := player.global_position + Vector3(0.0, 1.02, 0.0)
 	var feet_y := player.global_position.y
-	for mat in _cutout_materials:
+	for mat in _fade_depth_materials:
 		mat.set_shader_parameter("cutout_target_pos", target_pos)
 		mat.set_shader_parameter("cutout_camera_pos", cam_pos)
 		mat.set_shader_parameter("cutout_feet_y", feet_y)
 		mat.set_shader_parameter("cutout_active", _cutout_strength)
 		mat.set_shader_parameter("cutout_inner_radius", cutout_inner_radius)
 		mat.set_shader_parameter("cutout_outer_radius", cutout_outer_radius)
+		mat.set_shader_parameter("object_fade_alpha", object_fade_alpha)
+	for mat in _fade_color_materials:
+		mat.set_shader_parameter("cutout_target_pos", target_pos)
+		mat.set_shader_parameter("cutout_camera_pos", cam_pos)
+		mat.set_shader_parameter("cutout_feet_y", feet_y)
+		mat.set_shader_parameter("cutout_active", _cutout_strength)
+		mat.set_shader_parameter("cutout_inner_radius", cutout_inner_radius)
+		mat.set_shader_parameter("cutout_outer_radius", cutout_outer_radius)
+		mat.set_shader_parameter("object_fade_alpha", object_fade_alpha)
 
 
 func _is_blocking_player(cam_pos: Vector3, player: Node3D) -> bool:
@@ -187,9 +305,15 @@ func _is_blocking_player(cam_pos: Vector3, player: Node3D) -> bool:
 		var mi := entry["mesh"] as MeshInstance3D
 		if mi == null or not is_instance_valid(mi) or not mi.is_visible_in_tree():
 			continue
-		var inv_xf := mi.global_transform.affine_inverse()
+		var cur_xf := mi.global_transform
+		if not bool(entry["cache_valid"]) or cur_xf != (entry["cached_xf"] as Transform3D):
+			entry["cached_xf"] = cur_xf
+			entry["inv_xf"] = cur_xf.affine_inverse()
+			entry["world_aabb"] = cur_xf * (entry["local_aabb"] as AABB)
+			entry["cache_valid"] = true
+		var inv_xf: Transform3D = entry["inv_xf"]
 		var local_cam := inv_xf * cam_pos
-		var aabb: AABB = entry["aabb"]
+		var aabb: AABB = entry["local_aabb"]
 		for pt in sample_points:
 			var dir := pt - cam_pos
 			if dir.length_squared() <= 0.04:

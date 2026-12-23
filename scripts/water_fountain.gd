@@ -12,6 +12,7 @@ func _ready() -> void:
 		_water_node = model.find_child("WaterFountain_Water", true, false) as Node3D
 		if _water_node != null:
 			_base_water_y = _water_node.position.y
+			_water_node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 
 func _process(delta: float) -> void:

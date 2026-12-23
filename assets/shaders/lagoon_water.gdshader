@@ -12,9 +12,9 @@ uniform vec4 foam_color : source_color = vec4(0.92, 0.96, 0.98, 1.0);
 uniform vec3 sun_direction = vec3(-0.51, 0.53, 0.67);
 uniform vec4 sun_color : source_color = vec4(1.0, 0.90, 0.72, 1.0);
 
-uniform vec2 wind_direction = vec2(0.82, 0.57);
-uniform float wind_strength : hint_range(0.0, 2.0) = 0.40;
-uniform float wind_speed : hint_range(0.0, 5.0) = 1.35;
+global uniform vec2 wind_direction;
+global uniform float wind_strength;
+global uniform float wind_speed;
 uniform float rain_intensity : hint_range(0.0, 1.0) = 0.0;
 
 uniform float wave_scale : hint_range(0.02, 1.0) = 0.11;
@@ -65,8 +65,7 @@ vec2 rain_ripples_layer(vec2 p, float t) {
 }
 
 vec2 rain_ripples(vec2 p, float t) {
-	return rain_ripples_layer(p * 1.65, t) * 0.62
-		+ rain_ripples_layer(p * 2.55 + vec2(3.7, 1.9), t * 1.18 + 0.43) * 0.38;
+	return rain_ripples_layer(p * 1.95, t);
 }
 
 float wave_elevation(vec2 p, float t) {
@@ -170,16 +169,20 @@ void fragment() {
 
 	// Depth-validated refraction (prevents pulling dry boots/reeds/foreground pixels)
 	float refract_fade = smoothstep(0.0, 0.22, vertical_depth);
-	vec2 refract_offset = wn.xy * refraction_strength * refract_fade;
-	vec2 refr_uv = clamp(SCREEN_UV + refract_offset, vec2(0.001), vec2(0.999));
-
-	float refr_vert = 0.0;
-	float refr_optical = 0.0;
-	sample_water_depth(refr_uv, VERTEX, v_world_pos.y, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX, refr_vert, refr_optical);
-	if (refr_vert <= 0.002) {
-		refr_uv = SCREEN_UV;
-		refr_vert = vertical_depth;
-		refr_optical = optical_depth;
+	vec2 refr_uv = SCREEN_UV;
+	float refr_vert = vertical_depth;
+	float refr_optical = optical_depth;
+	if (refract_fade >= 0.01) {
+		vec2 refract_offset = wn.xy * refraction_strength * refract_fade;
+		vec2 cand_uv = clamp(SCREEN_UV + refract_offset, vec2(0.001), vec2(0.999));
+		float cand_vert = 0.0;
+		float cand_optical = 0.0;
+		sample_water_depth(cand_uv, VERTEX, v_world_pos.y, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX, cand_vert, cand_optical);
+		if (cand_vert > 0.002) {
+			refr_uv = cand_uv;
+			refr_vert = cand_vert;
+			refr_optical = cand_optical;
+		}
 	}
 
 	vec3 under_col = texture(screen_texture, refr_uv).rgb;
@@ -192,9 +195,11 @@ void fragment() {
 
 	// Dancing sunlit caustics on shallow submerged sand bed (attenuated during overcast/rain)
 	float sun_vis = 1.0 - rain_intensity * 0.70;
-	float caustics = caustic_pattern(p * 0.42 + wn.xy * 0.08, TIME * (wave_speed * 1.8));
 	float caustic_mask = smoothstep(0.02, 0.16, refr_vert) * exp(-refr_vert * 1.35);
-	underwater += sun_color.rgb * caustics * caustic_mask * caustic_intensity * sun_vis;
+	if (caustic_mask * sun_vis >= 0.01) {
+		float caustics = caustic_pattern(p * 0.42 + wn.xy * 0.08, TIME * (wave_speed * 1.8));
+		underwater += sun_color.rgb * caustics * caustic_mask * caustic_intensity * sun_vis;
+	}
 
 	// Tamed grazing Fresnel so shallow water stays transparent from player eye level
 	vec3 view_dir_w = normalize(CAMERA_POSITION_WORLD - v_world_pos);

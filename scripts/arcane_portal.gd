@@ -26,8 +26,8 @@ const RIBBON_SEGS: int = 44
 
 @export var exit_distance: float = 1.75
 @export var time_offset: float = 0.0
-@export var cutout_inner_radius: float = 1.05
-@export var cutout_outer_radius: float = 1.95
+@export var cutout_inner_radius: float = 1.10
+@export var cutout_outer_radius: float = 1.45
 @export var cutout_fade_in_speed: float = 10.0
 @export var cutout_fade_out_speed: float = 6.0
 
@@ -58,6 +58,10 @@ var _base_visual_y: float = 1.42
 var _surge: float = 0.0
 var _proximity: float = 0.0
 var _cutout_strength: float = 0.0
+var _cutout_was_active: bool = false
+var _last_surge: float = -1.0
+var _last_proximity: float = -1.0
+var _player: Node3D = null
 var _player_nearby: bool = false
 var _elapsed: float = 0.0
 var _surge_tween: Tween = null
@@ -66,6 +70,7 @@ var _surge_tween: Tween = null
 func _ready() -> void:
 	if _visual_root != null:
 		_base_visual_y = _visual_root.position.y
+		_visual_root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 	_build_procedural_meshes()
 	_duplicate_shader_materials()
@@ -412,29 +417,40 @@ func _process(delta: float) -> void:
 	if _ambient_hum != null:
 		_ambient_hum.volume_db = BASE_HUM_DB + _proximity * 3.8 + _surge * 2.5
 
-	_apply_shader_uniforms()
+	if absf(_surge - _last_surge) > 0.0005 or absf(_proximity - _last_proximity) > 0.0005:
+		_apply_shader_uniforms()
 	_update_occlusion_cutout(delta)
 
 
 func _update_occlusion_cutout(delta: float) -> void:
 	if _cutout_mats.is_empty():
 		return
-	var tree := get_tree()
 	var viewport := get_viewport()
-	if tree == null or viewport == null:
+	if viewport == null:
 		return
-	var player := tree.get_first_node_in_group("player") as Node3D
+	if _player == null or not is_instance_valid(_player):
+		var tree := get_tree()
+		if tree == null:
+			return
+		_player = tree.get_first_node_in_group("player") as Node3D
 	var active_cam := viewport.get_camera_3d()
-	if player == null or active_cam == null:
+	if _player == null or active_cam == null:
 		return
 
 	var cam_pos := active_cam.global_position
-	var blocked := _is_blocking_player(cam_pos, player)
+	var blocked := _is_blocking_player(cam_pos, _player)
 	var target_strength := 1.0 if blocked else 0.0
 	var rate := cutout_fade_in_speed if target_strength > _cutout_strength else cutout_fade_out_speed
 	_cutout_strength = move_toward(_cutout_strength, target_strength, rate * delta)
 
-	var target_pos := player.global_position + Vector3(0.0, 1.02, 0.0)
+	var is_active := _cutout_strength > 0.001
+	if not is_active and not _cutout_was_active:
+		return
+	_cutout_was_active = is_active
+	if not is_active:
+		_cutout_strength = 0.0
+
+	var target_pos := _player.global_position + Vector3(0.0, 1.02, 0.0)
 	for smat in _cutout_mats:
 		smat.set_shader_parameter("cutout_target_pos", target_pos)
 		smat.set_shader_parameter("cutout_camera_pos", cam_pos)
@@ -467,6 +483,8 @@ func _is_blocking_player(cam_pos: Vector3, player: Node3D) -> bool:
 
 
 func _apply_shader_uniforms() -> void:
+	_last_surge = _surge
+	_last_proximity = _proximity
 	for smat in _shader_mats:
 		smat.set_shader_parameter("surge", _surge)
 		smat.set_shader_parameter("proximity", _proximity)

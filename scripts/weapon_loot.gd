@@ -72,6 +72,8 @@ var _loot_meshes: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
+	if _visual_pivot != null:
+		_visual_pivot.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var shader := load("res://assets/shaders/interact_highlight.gdshader") as Shader
 	if shader != null:
 		_overlay_mat = ShaderMaterial.new()
@@ -112,7 +114,10 @@ func _collect_meshes(root: Node) -> void:
 	if root == null:
 		return
 	if root is MeshInstance3D:
-		_loot_meshes.append(root)
+		var mi := root as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.lod_bias = 0.45
+		_loot_meshes.append(mi)
 	for c in root.get_children():
 		_collect_meshes(c)
 

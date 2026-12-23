@@ -17,6 +17,8 @@ var _rng := RandomNumberGenerator.new()
 var _cluster_timers: Array[float] = [24.0, 29.0]
 var _last_coo_time_ms: int = -10000
 var _nav_grid: Node = null
+var _cached_threats_frame: int = -1
+var _cached_threats: Array = []
 
 
 func _ready() -> void:
@@ -209,6 +211,10 @@ func _pick_clear_offset_around(center: Vector3, radius: float) -> Vector3:
 
 
 func get_threats() -> Array:
+	var frame := Engine.get_physics_frames()
+	if frame == _cached_threats_frame:
+		return _cached_threats
+	_cached_threats_frame = frame
 	var out: Array = []
 	for grp in ["player", "enemies", "npcs"]:
 		for node in get_tree().get_nodes_in_group(grp):
@@ -221,7 +227,8 @@ func get_threats() -> Array:
 				var vel: Vector3 = (node as CharacterBody3D).velocity
 				spd = Vector2(vel.x, vel.z).length()
 			out.append({"node": node, "pos": (node as Node3D).global_position, "speed": spd})
-	return out
+	_cached_threats = out
+	return _cached_threats
 
 
 func is_point_safe_from_threats(pos: Vector3, min_dist: float = 5.4) -> bool:

@@ -1,13 +1,17 @@
 extends Node3D
-## Switches to a fixed corner camera inside the cabin and applies dithered cutout
-## to the cabin roof and porch overhang when they block the outdoor view of the player.
+## Switches to a fixed corner camera inside the cabin and smoothly fades the entire
+## blocking cabin roof/overhang to semi-transparency while leaving a 100% clear
+## circular window around the player outdoors.
 
-const ROOF_CUTOUT_SHADER: Shader = preload("res://assets/shaders/cabin_roof_cutout.gdshader")
+const OPAQUE_SHADER: Shader = preload("res://assets/shaders/foliage_wind.gdshader")
+const FADE_DEPTH_SHADER: Shader = preload("res://assets/shaders/occlusion_fade_depth.gdshader")
+const FADE_COLOR_SHADER: Shader = preload("res://assets/shaders/occlusion_fade.gdshader")
 
 @export var corner_camera_look_height: float = 1.15
 @export var corner_camera_track_speed: float = 10.0
 @export var roof_cutout_inner_radius: float = 1.25
-@export var roof_cutout_outer_radius: float = 2.15
+@export var roof_cutout_outer_radius: float = 1.65
+@export var roof_fade_alpha: float = 0.22
 @export var roof_fade_in_speed: float = 9.0
 @export var roof_fade_out_speed: float = 5.5
 
@@ -17,10 +21,17 @@ const ROOF_CUTOUT_SHADER: Shader = preload("res://assets/shaders/cabin_roof_cuto
 var is_player_inside: bool = false
 var _roof_node: Node3D = null
 var _tracked_player: Node3D = null
-var _roof_materials: Array[ShaderMaterial] = []
+var _cached_player: Node3D = null
+var _surface_entries: Array[Dictionary] = []
+var _fade_depth_materials: Array[ShaderMaterial] = []
+var _fade_color_materials: Array[ShaderMaterial] = []
+var _visual_meshes: Array[MeshInstance3D] = []
+var _shadow_proxies: Array[MeshInstance3D] = []
 var _roof_occluders: Array[Dictionary] = []
-var _converted_materials: Dictionary = {}
+var _converted_opaque: Dictionary = {}
+var _converted_fade: Dictionary = {}
 var _cutout_strength: float = 0.0
+var _fade_mode_active: bool = false
 
 
 func _ready() -> void:
@@ -56,6 +67,8 @@ func _setup_roof_cutout_materials(root: Node) -> void:
 		var is_roof_node := mi.name.begins_with("Env_Cabin_Roof")
 		var is_cabin_body := mi.name.begins_with("Env_Medieval_Cabin")
 		if (is_roof_node or is_cabin_body) and mi.mesh != null:
+			var converted_any := false
+			var proxy_surfaces: Array[Dictionary] = []
 			for surf_idx in mi.mesh.get_surface_count():
 				var active_mat := mi.get_active_material(surf_idx)
 				if not (active_mat is StandardMaterial3D):
@@ -66,15 +79,52 @@ func _setup_roof_cutout_materials(root: Node) -> void:
 				if not is_roof_node and not ("Roof" in std_mat.resource_name):
 					continue
 
-				var shader_mat: ShaderMaterial
-				if _converted_materials.has(std_mat):
-					shader_mat = _converted_materials[std_mat] as ShaderMaterial
+				converted_any = true
+				var opaque_mat: ShaderMaterial
+				if _converted_opaque.has(std_mat):
+					opaque_mat = _converted_opaque[std_mat] as ShaderMaterial
 				else:
-					shader_mat = _convert_standard_material(std_mat)
-					_converted_materials[std_mat] = shader_mat
-					_roof_materials.append(shader_mat)
+					opaque_mat = ShaderMaterial.new()
+					opaque_mat.shader = OPAQUE_SHADER
+					_populate_pbr_params(opaque_mat, std_mat)
+					opaque_mat.set_shader_parameter("wind_sway_amount", 0.0)
+					_converted_opaque[std_mat] = opaque_mat
 
-				mi.set_surface_override_material(surf_idx, shader_mat)
+				var depth_mat: ShaderMaterial
+				if _converted_fade.has(std_mat):
+					depth_mat = _converted_fade[std_mat] as ShaderMaterial
+				else:
+					var color_mat := ShaderMaterial.new()
+					color_mat.shader = FADE_COLOR_SHADER
+					color_mat.render_priority = 11
+					_populate_pbr_params(color_mat, std_mat)
+					color_mat.set_shader_parameter("wind_sway_amount", 0.0)
+					color_mat.set_shader_parameter("object_fade_alpha", roof_fade_alpha)
+					color_mat.set_shader_parameter("use_feet_mask", true)
+
+					depth_mat = ShaderMaterial.new()
+					depth_mat.shader = FADE_DEPTH_SHADER
+					depth_mat.render_priority = 10
+					depth_mat.next_pass = color_mat
+					depth_mat.set_shader_parameter("wind_sway_amount", 0.0)
+					depth_mat.set_shader_parameter("object_fade_alpha", roof_fade_alpha)
+					depth_mat.set_shader_parameter("use_feet_mask", true)
+
+					_converted_fade[std_mat] = depth_mat
+					_fade_depth_materials.append(depth_mat)
+					_fade_color_materials.append(color_mat)
+
+				mi.set_surface_override_material(surf_idx, opaque_mat)
+				_surface_entries.append({
+					"mesh": mi,
+					"surf_idx": surf_idx,
+					"opaque": opaque_mat,
+					"fade": depth_mat,
+				})
+				proxy_surfaces.append({
+					"surf_idx": surf_idx,
+					"opaque": opaque_mat,
+				})
 
 				var arrays := mi.mesh.surface_get_arrays(surf_idx)
 				if arrays.size() > Mesh.ARRAY_VERTEX and arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array:
@@ -85,17 +135,30 @@ func _setup_roof_cutout_materials(root: Node) -> void:
 							surf_aabb = surf_aabb.expand(verts[i])
 						_roof_occluders.append({
 							"mesh": mi,
-							"aabb": surf_aabb,
+							"local_aabb": surf_aabb,
+							"cached_xf": Transform3D(),
+							"inv_xf": Transform3D(),
+							"cache_valid": false,
 						})
+
+			if converted_any:
+				_visual_meshes.append(mi)
+				var proxy := MeshInstance3D.new()
+				proxy.name = mi.name + "_ShadowProxy"
+				proxy.mesh = mi.mesh
+				proxy.transform = mi.transform
+				proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				proxy.visible = false
+				for ps in proxy_surfaces:
+					proxy.set_surface_override_material(int(ps["surf_idx"]), ps["opaque"] as ShaderMaterial)
+				mi.get_parent().add_child.call_deferred(proxy)
+				_shadow_proxies.append(proxy)
 
 	for child in root.get_children():
 		_setup_roof_cutout_materials(child)
 
 
-func _convert_standard_material(sm: StandardMaterial3D) -> ShaderMaterial:
-	var mat := ShaderMaterial.new()
-	mat.shader = ROOF_CUTOUT_SHADER
-
+func _populate_pbr_params(mat: ShaderMaterial, sm: StandardMaterial3D) -> void:
 	mat.set_shader_parameter("albedo_color", sm.albedo_color)
 	if sm.albedo_texture != null:
 		mat.set_shader_parameter("albedo_texture", sm.albedo_texture)
@@ -138,8 +201,6 @@ func _convert_standard_material(sm: StandardMaterial3D) -> ShaderMaterial:
 	mat.set_shader_parameter("uv1_scale", sm.uv1_scale)
 	mat.set_shader_parameter("uv1_offset", sm.uv1_offset)
 
-	return mat
-
 
 func _channel_to_vec4(channel: BaseMaterial3D.TextureChannel) -> Vector4:
 	match channel:
@@ -161,6 +222,7 @@ func _on_interior_body_entered(body: Node3D) -> void:
 	if body.is_in_group("player"):
 		is_player_inside = true
 		_tracked_player = body
+		_cached_player = body
 		if interior_camera != null:
 			var look_target := body.global_position + Vector3(0.0, corner_camera_look_height, 0.0)
 			if interior_camera.global_position.distance_squared_to(look_target) > 0.001:
@@ -190,7 +252,7 @@ func _process(delta: float) -> void:
 				)
 			)
 
-	if _roof_materials.is_empty():
+	if _surface_entries.is_empty():
 		return
 
 	var player := _resolve_player()
@@ -201,30 +263,66 @@ func _process(delta: float) -> void:
 
 	var cam_pos := active_cam.global_position
 	var occluded := false
-	if not is_player_inside and active_cam != interior_camera and player.global_position.distance_squared_to(global_position) <= 144.0:
+	if not is_player_inside and active_cam != interior_camera and player.global_position.distance_squared_to(global_position) <= 196.0:
 		occluded = _is_blocked_by_roof(cam_pos, player)
 
 	var target_strength := 1.0 if occluded else 0.0
 	var rate := roof_fade_in_speed if target_strength > _cutout_strength else roof_fade_out_speed
 	_cutout_strength = move_toward(_cutout_strength, target_strength, rate * delta)
 
-	var target_pos := player.global_position + Vector3(0.0, 1.02, 0.0)
-	var feet_y := player.global_position.y
-	for mat in _roof_materials:
-		mat.set_shader_parameter("cutout_target_pos", target_pos)
-		mat.set_shader_parameter("cutout_camera_pos", cam_pos)
-		mat.set_shader_parameter("cutout_feet_y", feet_y)
-		mat.set_shader_parameter("cutout_active", _cutout_strength)
-		mat.set_shader_parameter("cutout_inner_radius", roof_cutout_inner_radius)
-		mat.set_shader_parameter("cutout_outer_radius", roof_cutout_outer_radius)
+	if _cutout_strength > 0.001:
+		if not _fade_mode_active:
+			_set_fade_mode(true)
+		var target_pos := player.global_position + Vector3(0.0, 1.02, 0.0)
+		var feet_y := player.global_position.y
+		for mat in _fade_depth_materials:
+			mat.set_shader_parameter("cutout_target_pos", target_pos)
+			mat.set_shader_parameter("cutout_camera_pos", cam_pos)
+			mat.set_shader_parameter("cutout_feet_y", feet_y)
+			mat.set_shader_parameter("cutout_active", _cutout_strength)
+			mat.set_shader_parameter("cutout_inner_radius", roof_cutout_inner_radius)
+			mat.set_shader_parameter("cutout_outer_radius", roof_cutout_outer_radius)
+			mat.set_shader_parameter("object_fade_alpha", roof_fade_alpha)
+		for mat in _fade_color_materials:
+			mat.set_shader_parameter("cutout_target_pos", target_pos)
+			mat.set_shader_parameter("cutout_camera_pos", cam_pos)
+			mat.set_shader_parameter("cutout_feet_y", feet_y)
+			mat.set_shader_parameter("cutout_active", _cutout_strength)
+			mat.set_shader_parameter("cutout_inner_radius", roof_cutout_inner_radius)
+			mat.set_shader_parameter("cutout_outer_radius", roof_cutout_outer_radius)
+			mat.set_shader_parameter("object_fade_alpha", roof_fade_alpha)
+	elif _fade_mode_active:
+		_cutout_strength = 0.0
+		_set_fade_mode(false)
+
+
+func _set_fade_mode(active: bool) -> void:
+	_fade_mode_active = active
+	for entry in _surface_entries:
+		var mi := entry["mesh"] as MeshInstance3D
+		if mi != null and is_instance_valid(mi):
+			mi.set_surface_override_material(
+				int(entry["surf_idx"]),
+				entry["fade" if active else "opaque"] as ShaderMaterial
+			)
+	var shadow_mode := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if active else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for mi in _visual_meshes:
+		if mi != null and is_instance_valid(mi):
+			mi.cast_shadow = shadow_mode
+	for proxy in _shadow_proxies:
+		if proxy != null and is_instance_valid(proxy):
+			proxy.visible = active
 
 
 func _resolve_player() -> Node3D:
 	if _tracked_player != null and is_instance_valid(_tracked_player):
 		return _tracked_player
+	if _cached_player != null and is_instance_valid(_cached_player):
+		return _cached_player
 	var tree := get_tree()
 	if tree != null:
-		return tree.get_first_node_in_group("player") as Node3D
+		_cached_player = tree.get_first_node_in_group("player") as Node3D
+		return _cached_player
 	return null
 
 
@@ -237,9 +335,14 @@ func _is_blocked_by_roof(cam_pos: Vector3, player: Node3D) -> bool:
 		var mi := entry["mesh"] as MeshInstance3D
 		if mi == null or not is_instance_valid(mi) or not mi.is_visible_in_tree():
 			continue
-		var inv_xf := mi.global_transform.affine_inverse()
+		var cur_xf := mi.global_transform
+		if not bool(entry["cache_valid"]) or cur_xf != (entry["cached_xf"] as Transform3D):
+			entry["cached_xf"] = cur_xf
+			entry["inv_xf"] = cur_xf.affine_inverse()
+			entry["cache_valid"] = true
+		var inv_xf: Transform3D = entry["inv_xf"]
 		var local_cam := inv_xf * cam_pos
-		var aabb: AABB = entry["aabb"]
+		var aabb: AABB = entry["local_aabb"]
 		for pt in sample_points:
 			var dir := pt - cam_pos
 			if dir.length_squared() <= 0.04:

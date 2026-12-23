@@ -6,12 +6,18 @@ extends SkeletonModifier3D
 const WALL_COLLISION_MASK: int = 1
 const FLOOR_NORMAL_THRESHOLD: float = 0.7
 const TUCK_HOLD_DURATION: float = 0.16
+const PROBE_INTERVAL: float = 0.06
 
 var weapon_blocked_this_frame: bool = false
 var weapon_tuck: float = 0.0
 var shield_tuck: float = 0.0
 
 var _owner_body: CharacterBody3D = null
+var _player_ref: Node3D = null
+var _probe_timer: float = 0.0
+var _last_weapon_probe_hit: bool = false
+var _last_weapon_actual_hit: bool = false
+var _last_shield_hit: bool = false
 var _chest_idx: int = -1
 var _upper_arm_r_idx: int = -1
 var _forearm_r_idx: int = -1
@@ -36,6 +42,7 @@ func setup(
 	shield_mesh: MeshInstance3D
 ) -> void:
 	_owner_body = owner_body
+	_probe_timer = randf_range(0.0, PROBE_INTERVAL)
 	if skeleton == null:
 		return
 
@@ -89,15 +96,16 @@ func _process_modification_with_delta(delta: float) -> void:
 		return
 
 	var exclude: Array[RID] = [_owner_body.get_rid()]
-	var tree: SceneTree = skel.get_tree()
-	if tree != null:
-		var player := tree.get_first_node_in_group("player")
-		if player != null and player.get("is_mounted") == true:
-			var mount: Variant = player.get("mounted_horse")
-			if mount is CollisionObject3D and is_instance_valid(mount):
-				var mrid: RID = (mount as CollisionObject3D).get_rid()
-				if mrid.is_valid() and not exclude.has(mrid):
-					exclude.append(mrid)
+	if _player_ref == null or not is_instance_valid(_player_ref):
+		var tree: SceneTree = skel.get_tree()
+		if tree != null:
+			_player_ref = tree.get_first_node_in_group("player") as Node3D
+	if _player_ref != null and is_instance_valid(_player_ref) and _player_ref.get("is_mounted") == true:
+		var mount: Variant = _player_ref.get("mounted_horse")
+		if mount is CollisionObject3D and is_instance_valid(mount):
+			var mrid: RID = (mount as CollisionObject3D).get_rid()
+			if mrid.is_valid() and not exclude.has(mrid):
+				exclude.append(mrid)
 	var skel_xform: Transform3D = skel.global_transform
 	var chest_world: Vector3 = skel_xform * skel.get_bone_global_pose(_chest_idx).origin
 
@@ -115,8 +123,12 @@ func _process_modification_with_delta(delta: float) -> void:
 		right_xz = right_xz.normalized()
 	var left_xz: Vector3 = -right_xz
 
-	_evaluate_weapon_wall_state(skel, skel_xform, chest_world, fwd_xz, right_xz, space_state, exclude, delta)
-	_evaluate_shield_wall_state(skel, skel_xform, chest_world, fwd_xz, left_xz, space_state, exclude, delta)
+	_probe_timer -= delta
+	var run_probes := _probe_timer <= 0.0
+	if run_probes:
+		_probe_timer = PROBE_INTERVAL
+	_evaluate_weapon_wall_state(skel, skel_xform, chest_world, fwd_xz, right_xz, space_state, exclude, delta, run_probes)
+	_evaluate_shield_wall_state(skel, skel_xform, chest_world, fwd_xz, left_xz, space_state, exclude, delta, run_probes)
 
 	if weapon_tuck > 0.001 and _upper_arm_r_idx >= 0 and _forearm_r_idx >= 0 and _hand_r_idx >= 0:
 		var r_chain: Array[int] = [_upper_arm_r_idx, _forearm_r_idx, _hand_r_idx]
@@ -146,65 +158,72 @@ func _evaluate_weapon_wall_state(
 	right_xz: Vector3,
 	space_state: PhysicsDirectSpaceState3D,
 	exclude: Array[RID],
-	delta: float
+	delta: float,
+	run_probes: bool
 ) -> void:
-	var probe_hit: bool = false
-	var actual_hit: bool = false
+	if run_probes:
+		var probe_hit: bool = false
+		var actual_hit: bool = false
 
-	# Probe A: Live animated weapon rays
-	if _hand_r_idx >= 0:
-		var hand_r_global: Transform3D = skel_xform * skel.get_bone_global_pose(_hand_r_idx)
-		var hand_r_world: Vector3 = hand_r_global.origin
-		var tip_world: Vector3 = hand_r_global * _weapon_tip_local
-		var mid_world: Vector3 = hand_r_global * _weapon_mid_local
-		var tip_vec: Vector3 = tip_world - hand_r_world
-		var tip_dir: Vector3 = tip_vec.normalized() if tip_vec.length_squared() > 0.0001 else fwd_xz
-		var tip_margin_world: Vector3 = tip_world + tip_dir * 0.16
+		# Probe A: Live animated weapon rays
+		if _hand_r_idx >= 0:
+			var hand_r_global: Transform3D = skel_xform * skel.get_bone_global_pose(_hand_r_idx)
+			var hand_r_world: Vector3 = hand_r_global.origin
+			var tip_world: Vector3 = hand_r_global * _weapon_tip_local
+			var mid_world: Vector3 = hand_r_global * _weapon_mid_local
+			var tip_vec: Vector3 = tip_world - hand_r_world
+			var tip_dir: Vector3 = tip_vec.normalized() if tip_vec.length_squared() > 0.0001 else fwd_xz
+			var tip_margin_world: Vector3 = tip_world + tip_dir * 0.16
 
-		if not _ray_hits_wall(space_state, chest_world, hand_r_world, exclude).is_empty():
-			probe_hit = true
-			actual_hit = true
-		if not _ray_hits_wall(space_state, chest_world, mid_world, exclude).is_empty():
-			probe_hit = true
-			actual_hit = true
-		if not _ray_hits_wall(space_state, hand_r_world, tip_world, exclude).is_empty():
-			probe_hit = true
-			actual_hit = true
-		if not _ray_hits_wall(space_state, chest_world, tip_world, exclude).is_empty():
-			probe_hit = true
-			actual_hit = true
-		if not _ray_hits_wall(space_state, chest_world, tip_margin_world, exclude).is_empty():
-			probe_hit = true
-		if not _ray_hits_wall(space_state, hand_r_world, tip_margin_world, exclude).is_empty():
-			probe_hit = true
-
-	# Probe B: Pose-independent body-relative guard rays to prevent oscillation/flicker
-	var skel_scale: float = skel_xform.basis.get_scale().y
-	var guard_len: float = maxf(0.95, _weapon_len * skel_scale * 0.92)
-	var waist_world: Vector3 = chest_world - Vector3(0.0, 0.30, 0.0)
-	var guard_rays: Array[Vector3] = [
-		fwd_xz * guard_len,
-		(fwd_xz * 0.85 + right_xz * 0.52).normalized() * guard_len,
-		(fwd_xz * 0.45 + right_xz * 0.89).normalized() * (guard_len * 0.82),
-	]
-
-	for i in range(guard_rays.size()):
-		var offset: Vector3 = guard_rays[i]
-		for origin_pt in [chest_world, waist_world]:
-			var hit: Dictionary = _ray_hits_wall(space_state, origin_pt, origin_pt + offset, exclude)
-			if not hit.is_empty():
+			if not _ray_hits_wall(space_state, chest_world, hand_r_world, exclude).is_empty():
 				probe_hit = true
-				if i == 0:
-					var hit_dist: float = origin_pt.distance_to(hit["position"])
-					if hit_dist < 0.78:
-						actual_hit = true
+				actual_hit = true
+			if not _ray_hits_wall(space_state, chest_world, mid_world, exclude).is_empty():
+				probe_hit = true
+				actual_hit = true
+			if not _ray_hits_wall(space_state, hand_r_world, tip_world, exclude).is_empty():
+				probe_hit = true
+				actual_hit = true
+			if not _ray_hits_wall(space_state, chest_world, tip_world, exclude).is_empty():
+				probe_hit = true
+				actual_hit = true
+			if not _ray_hits_wall(space_state, chest_world, tip_margin_world, exclude).is_empty():
+				probe_hit = true
+			if not _ray_hits_wall(space_state, hand_r_world, tip_margin_world, exclude).is_empty():
+				probe_hit = true
 
-	weapon_blocked_this_frame = actual_hit
+		# Probe B: Pose-independent body-relative guard rays to prevent oscillation/flicker
+		var skel_scale: float = skel_xform.basis.get_scale().y
+		var guard_len: float = maxf(0.95, _weapon_len * skel_scale * 0.92)
+		var waist_world: Vector3 = chest_world - Vector3(0.0, 0.30, 0.0)
+		var guard_rays: Array[Vector3] = [
+			fwd_xz * guard_len,
+			(fwd_xz * 0.85 + right_xz * 0.52).normalized() * guard_len,
+			(fwd_xz * 0.45 + right_xz * 0.89).normalized() * (guard_len * 0.82),
+		]
 
-	if probe_hit:
+		for i in range(guard_rays.size()):
+			var offset: Vector3 = guard_rays[i]
+			for origin_pt in [chest_world, waist_world]:
+				var hit: Dictionary = _ray_hits_wall(space_state, origin_pt, origin_pt + offset, exclude)
+				if not hit.is_empty():
+					probe_hit = true
+					if i == 0:
+						var hit_dist: float = origin_pt.distance_to(hit["position"])
+						if hit_dist < 0.78:
+							actual_hit = true
+
+		_last_weapon_probe_hit = probe_hit
+		_last_weapon_actual_hit = actual_hit
+
+	var cached_probe_hit := _last_weapon_probe_hit
+	var cached_actual_hit := _last_weapon_actual_hit
+	weapon_blocked_this_frame = cached_actual_hit
+
+	if cached_probe_hit:
 		_weapon_hold_timer = TUCK_HOLD_DURATION
 		weapon_tuck = move_toward(weapon_tuck, 1.0, maxf(0.35, 22.0 * delta))
-		if actual_hit:
+		if cached_actual_hit:
 			weapon_tuck = maxf(weapon_tuck, 0.88)
 	elif _weapon_hold_timer > 0.0:
 		_weapon_hold_timer -= delta
@@ -220,33 +239,37 @@ func _evaluate_shield_wall_state(
 	left_xz: Vector3,
 	space_state: PhysicsDirectSpaceState3D,
 	exclude: Array[RID],
-	delta: float
+	delta: float,
+	run_probes: bool
 ) -> void:
-	var shield_hit: bool = false
+	if run_probes:
+		var shield_hit: bool = false
 
-	# Probe A: Live shield sample points
-	if _forearm_l_idx >= 0 and not _shield_samples_local.is_empty():
-		var fa_l_global: Transform3D = skel_xform * skel.get_bone_global_pose(_forearm_l_idx)
-		for sample_local in _shield_samples_local:
-			var pt_world: Vector3 = fa_l_global * sample_local
-			var radial: Vector3 = pt_world - chest_world
-			var dir: Vector3 = radial.normalized() if radial.length_squared() > 0.0001 else left_xz
-			if not _ray_hits_wall(space_state, chest_world, pt_world + dir * 0.12, exclude).is_empty():
-				shield_hit = true
-				break
+		# Probe A: Live shield sample points
+		if _forearm_l_idx >= 0 and not _shield_samples_local.is_empty():
+			var fa_l_global: Transform3D = skel_xform * skel.get_bone_global_pose(_forearm_l_idx)
+			for sample_local in _shield_samples_local:
+				var pt_world: Vector3 = fa_l_global * sample_local
+				var radial: Vector3 = pt_world - chest_world
+				var dir: Vector3 = radial.normalized() if radial.length_squared() > 0.0001 else left_xz
+				if not _ray_hits_wall(space_state, chest_world, pt_world + dir * 0.12, exclude).is_empty():
+					shield_hit = true
+					break
 
-	# Probe B: Left-side guard rays
-	if not shield_hit:
-		var left_rays: Array[Vector3] = [
-			left_xz * 0.78,
-			(fwd_xz * 0.55 + left_xz * 0.83).normalized() * 0.78,
-		]
-		for offset in left_rays:
-			if not _ray_hits_wall(space_state, chest_world, chest_world + offset, exclude).is_empty():
-				shield_hit = true
-				break
+		# Probe B: Left-side guard rays
+		if not shield_hit:
+			var left_rays: Array[Vector3] = [
+				left_xz * 0.78,
+				(fwd_xz * 0.55 + left_xz * 0.83).normalized() * 0.78,
+			]
+			for offset in left_rays:
+				if not _ray_hits_wall(space_state, chest_world, chest_world + offset, exclude).is_empty():
+					shield_hit = true
+					break
 
-	if shield_hit:
+		_last_shield_hit = shield_hit
+
+	if _last_shield_hit:
 		_shield_hold_timer = TUCK_HOLD_DURATION
 		shield_tuck = move_toward(shield_tuck, 1.0, maxf(0.30, 18.0 * delta))
 	elif _shield_hold_timer > 0.0:

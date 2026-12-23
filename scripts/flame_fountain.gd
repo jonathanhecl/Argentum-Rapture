@@ -18,12 +18,14 @@ var _time: float = 0.0
 func _ready() -> void:
 	if _flame_light != null:
 		_base_light_pos = _flame_light.position
+		_flame_light.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 	var model := get_node_or_null("Model")
 	if model != null:
 		var flame := model.find_child("Fountain_Flame", true, false) as MeshInstance3D
 		if flame != null:
 			flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			flame.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 			_flame_node = flame
 			_base_flame_pos = flame.position
 			_base_flame_scale = flame.scale

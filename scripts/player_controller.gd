@@ -235,6 +235,8 @@ var _mount_tween: Tween = null
 var _base_model_pivot_y: float = 0.0
 var _mount_cam_blend: float = 0.0
 var _mounted_aim_blend: float = 0.0
+var _camera_rig_height: float = 1.38
+var _was_aiming_emitted: bool = false
 
 var _base_max_health: int = 100
 var _base_attack_damage: int = 34
@@ -325,6 +327,11 @@ func _ready() -> void:
 	_base_model_pivot_scale = model_pivot.scale
 	_setup_portal_vfx()
 	_aim_cam = get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
+	if camera_rig != null:
+		camera_rig.top_level = true
+		camera_rig.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		camera_rig.global_position = global_position + Vector3(0.0, _camera_rig_height, 0.0)
+		camera_rig.rotation = Vector3.ZERO
 	if _aim_cam != null:
 		_aim_cam.near = 0.04
 		ImpactFeedback.register_camera(_aim_cam)
@@ -370,6 +377,11 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if _aim_cam != null:
 		ImpactFeedback.unregister_camera(_aim_cam)
+
+
+func _process(_delta: float) -> void:
+	if camera_rig != null:
+		camera_rig.global_position = get_global_transform_interpolated().origin + Vector3(0.0, _camera_rig_height, 0.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1087,6 +1099,7 @@ func take_damage(amount: int, from_dir: Vector3, hit_info: Dictionary = {}) -> v
 		_sync_mounted_horse_now(true)
 		reset_physics_interpolation()
 		if camera_rig != null:
+			camera_rig.global_position = global_position + Vector3(0.0, _camera_rig_height, 0.0)
 			camera_rig.reset_physics_interpolation()
 		if spring_arm != null:
 			spring_arm.reset_physics_interpolation()
@@ -1861,8 +1874,7 @@ func _update_aim_camera(delta: float) -> void:
 	var mount_spring_len := lerpf(5.6, 3.2, mat)
 	var mount_fov := lerpf(62.0, 52.0, mat)
 
-	if camera_rig != null:
-		camera_rig.position = Vector3(0.0, lerpf(base_rig_y, mount_rig_y, mt), 0.0)
+	_camera_rig_height = lerpf(base_rig_y, mount_rig_y, mt)
 	if spring_arm != null:
 		spring_arm.position = base_arm_pos.lerp(mount_arm_pos, mt)
 		spring_arm.spring_length = lerpf(base_spring_len, mount_spring_len, mt)
@@ -1882,8 +1894,10 @@ func _update_aim_camera(delta: float) -> void:
 		var mode := "magic" if is_charging_magic else "bow"
 		var charge := _magic_charge if is_charging_magic else _bow_charge
 		aim_state_changed.emit(true, mode, charge)
-	else:
+		_was_aiming_emitted = true
+	elif _was_aiming_emitted:
 		aim_state_changed.emit(false, "", 0.0)
+		_was_aiming_emitted = false
 
 
 func _align_string_segment(seg: MeshInstance3D, a: Vector3, b: Vector3) -> void:
@@ -3382,6 +3396,8 @@ func begin_portal_teleport(source_portal: Node3D, target_portal: Node3D) -> void
 		source_portal.play_departure_surge()
 
 	var overlay_rect := get_parent().get_node_or_null("ControlsHUD/PortalTransitionOverlay") as ColorRect
+	if overlay_rect != null:
+		overlay_rect.visible = true
 	var overlay_mat: ShaderMaterial = overlay_rect.material as ShaderMaterial if overlay_rect != null else null
 	var cam := get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
 
@@ -3438,6 +3454,7 @@ func _on_portal_depart_finished(target_portal: Node3D) -> void:
 	_sync_mounted_horse_now(true)
 	reset_physics_interpolation()
 	if camera_rig != null:
+		camera_rig.global_position = global_position + Vector3(0.0, _camera_rig_height, 0.0)
 		camera_rig.reset_physics_interpolation()
 	if spring_arm != null:
 		spring_arm.reset_physics_interpolation()
@@ -3451,6 +3468,8 @@ func _on_portal_depart_finished(target_portal: Node3D) -> void:
 		_portal_trail_timer = 2.2
 
 	var overlay_rect := get_parent().get_node_or_null("ControlsHUD/PortalTransitionOverlay") as ColorRect
+	if overlay_rect != null:
+		overlay_rect.visible = true
 	var overlay_mat: ShaderMaterial = overlay_rect.material as ShaderMaterial if overlay_rect != null else null
 	var cam := get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
 
@@ -3487,11 +3506,15 @@ func _finish_portal_teleport() -> void:
 	_sync_mounted_horse_now(true)
 	reset_physics_interpolation()
 	if camera_rig != null:
+		camera_rig.global_position = global_position + Vector3(0.0, _camera_rig_height, 0.0)
 		camera_rig.reset_physics_interpolation()
 	if spring_arm != null:
 		spring_arm.reset_physics_interpolation()
 	if _hit_rig != null and is_instance_valid(_hit_rig):
 		_hit_rig.sync_now()
+	var overlay_rect := get_parent().get_node_or_null("ControlsHUD/PortalTransitionOverlay") as ColorRect
+	if overlay_rect != null:
+		overlay_rect.visible = false
 	velocity = Vector3.ZERO
 	is_teleporting = false
 	_portal_trail_timer = 1.8

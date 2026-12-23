@@ -6,6 +6,7 @@
 [ext_resource type="Texture2D" path="res://assets/textures/grass_albedo.png" id="4_grass_alb"]
 [ext_resource type="Texture2D" path="res://assets/textures/grass_normal.png" id="5_grass_nrm"]
 [ext_resource type="Texture2D" path="res://assets/textures/grass_roughness.png" id="6_grass_rgh"]
+[ext_resource type="Script" path="res://scripts/world/distant_forest_batcher.gd" id="7_batcher"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_forest_floor"]
 albedo_color = Color(0.48, 0.54, 0.4, 1)
@@ -21,6 +22,7 @@ material = SubResource("StandardMaterial3D_forest_floor")
 size = Vector2(180, 180)
 
 [node name="DistantForest" type="Node3D"]
+script = ExtResource("7_batcher")
 
 [node name="ForestFloor" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.04, 0)

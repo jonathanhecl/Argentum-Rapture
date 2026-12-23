@@ -148,6 +148,8 @@ var _last_progress_pos: Vector3 = Vector3.ZERO
 var _stuck_timer: float = 0.0
 var _wall_modifier: WALL_AVOIDANCE_SCRIPT = null
 var _path_reachable: bool = true
+var _player_ref: Node3D = null
+var _nav_grid_ref: Node = null
 
 @onready var _collision_shape: CollisionShape3D = $CollisionShape3D
 @onready var _model_pivot: Node3D = $ModelPivot
@@ -322,7 +324,9 @@ func _physics_process(delta: float) -> void:
 	if _attack_cd > 0.0:
 		_attack_cd -= delta
 
-	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if _player_ref == null or not is_instance_valid(_player_ref):
+		_player_ref = get_tree().get_first_node_in_group("player") as Node3D
+	var player := _player_ref
 	if player == null:
 		velocity.x = move_toward(velocity.x, 0.0, 12.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 12.0 * delta)
@@ -335,7 +339,8 @@ func _physics_process(delta: float) -> void:
 	var dist := flat_dir.length()
 	var dir_norm := flat_dir / maxf(dist, 0.001)
 
-	var clear_los: bool = _has_clear_attack_path(player)
+	var need_los := combat_role != "melee" or dist <= attack_range + 2.0 or _hit_pending or _is_attacking
+	var clear_los: bool = _has_clear_attack_path(player) if need_los else false
 
 	if _hit_pending:
 		_track_attack_swing()
@@ -404,7 +409,9 @@ func _compute_chase_steer_dir(target_pos: Vector3, fallback_dir: Vector3, delta:
 	if _stuck_timer >= 0.42:
 		need_repath = true
 
-	var nav_grid: Node = get_tree().get_first_node_in_group("nav_grid")
+	if _nav_grid_ref == null or not is_instance_valid(_nav_grid_ref):
+		_nav_grid_ref = get_tree().get_first_node_in_group("nav_grid")
+	var nav_grid: Node = _nav_grid_ref
 	if need_repath and nav_grid != null:
 		if nav_grid.has_method("find_path_info"):
 			var info: Dictionary = nav_grid.find_path_info(global_position, target_pos)
@@ -414,7 +421,7 @@ func _compute_chase_steer_dir(target_pos: Vector3, fallback_dir: Vector3, delta:
 			_nav_path = nav_grid.find_path(global_position, target_pos)
 			_path_reachable = true
 		_nav_idx = 0
-		_repath_timer = 0.45
+		_repath_timer = randf_range(0.42, 0.62)
 		_last_path_target = target_pos
 
 	while _nav_idx < _nav_path.size():

@@ -7,28 +7,30 @@ uniform int sparkle_style : hint_range(0, 2) = 0;
 uniform vec3 cutout_target_pos = vec3(0.0);
 uniform vec3 cutout_camera_pos = vec3(0.0);
 uniform float cutout_active = 0.0;
-uniform float cutout_inner_radius = 1.05;
-uniform float cutout_outer_radius = 1.95;
+uniform float cutout_inner_radius = 1.10;
+uniform float cutout_outer_radius = 1.45;
 
 float compute_cutout_visibility(vec3 world_pos) {
 	if (cutout_active <= 0.001) {
 		return 1.0;
 	}
+	float base_vis = mix(1.0, 0.22, cutout_active);
 	vec3 cam_to_target = cutout_target_pos - cutout_camera_pos;
 	float cam_dist = length(cam_to_target);
 	if (cam_dist <= 0.15) {
-		return 1.0;
+		return base_vis;
 	}
 	vec3 ray_dir = cam_to_target / cam_dist;
 	float proj = dot(world_pos - cutout_camera_pos, ray_dir);
 	if (proj <= 0.0 || proj >= cam_dist - 0.08) {
-		return 1.0;
+		return base_vis;
 	}
 	float depth_mask = 1.0 - smoothstep(cam_dist - 0.45, cam_dist - 0.10, proj);
 	vec3 perp = (world_pos - cutout_camera_pos) - ray_dir * proj;
 	float projected_dist = length(perp) * (cam_dist / max(proj, 0.35));
 	float radial_mask = 1.0 - smoothstep(cutout_inner_radius, cutout_outer_radius, projected_dist);
-	return clamp(1.0 - depth_mask * radial_mask * cutout_active, 0.0, 1.0);
+	float circle_clear = depth_mask * radial_mask * cutout_active;
+	return clamp(base_vis * (1.0 - circle_clear), 0.0, 1.0);
 }
 
 varying vec4 v_color;

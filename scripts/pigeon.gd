@@ -61,9 +61,21 @@ var _takeoff_is_to_perch: bool = true
 
 func _ready() -> void:
 	_rng.randomize()
+	_configure_meshes(_pigeon_model)
 	_apply_plumage_variation()
 	_setup_animations()
 	_enter_ground_idle()
+
+
+func _configure_meshes(node: Node) -> void:
+	if node == null:
+		return
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.lod_bias = 0.25
+	for child in node.get_children():
+		_configure_meshes(child)
 
 
 func setup(p_manager: Node, initial_cluster_id: int, initial_center: Vector3, spawn_pos: Vector3) -> void:

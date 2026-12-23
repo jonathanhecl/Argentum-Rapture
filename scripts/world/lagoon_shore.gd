@@ -103,8 +103,8 @@ func _build_beach_and_seabed() -> void:
 	const X_MAX: float = 46.0
 	const Z_MIN: float = -15.0
 	const Z_MAX: float = 22.0
-	const SEGS_X: int = 88
-	const SEGS_Z: int = 76
+	const SEGS_X: int = 56
+	const SEGS_Z: int = 48
 
 	var verts: Array[Vector3] = []
 	var uvs: Array[Vector2] = []
@@ -201,8 +201,8 @@ func _build_water_surface() -> void:
 	const X_MAX: float = 41.0
 	const Z_MIN: float = -10.0
 	const Z_MAX: float = 17.0
-	const SEGS_X: int = 96
-	const SEGS_Z: int = 88
+	const SEGS_X: int = 56
+	const SEGS_Z: int = 52
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

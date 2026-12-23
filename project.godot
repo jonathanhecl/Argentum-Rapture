@@ -32,7 +32,23 @@ enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
 [physics]
 
 3d/physics_engine="Jolt Physics"
+common/physics_interpolation=true
 
 [rendering]
 
 rendering_device/driver.windows="d3d12"
+
+[shader_globals]
+
+wind_direction={
+"type": "vec2",
+"value": Vector2(0.82, 0.57)
+}
+wind_strength={
+"type": "float",
+"value": 0.4
+}
+wind_speed={
+"type": "float",
+"value": 1.35
+}

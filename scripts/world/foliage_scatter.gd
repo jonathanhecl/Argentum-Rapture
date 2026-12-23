@@ -40,12 +40,7 @@ const FERN_ANCHORS: Array[Vector2] = [
 ]
 
 
-var _wind_materials: Array[ShaderMaterial] = []
-
-
 func _ready() -> void:
-	add_to_group("wind_responsive")
-	_wind_materials.clear()
 	for child in get_children():
 		child.queue_free()
 
@@ -56,10 +51,6 @@ func _ready() -> void:
 	_build_forest_ferns(rng)
 	_build_wildflowers(rng)
 	_build_shore_reeds(rng)
-
-
-func get_wind_materials() -> Array[ShaderMaterial]:
-	return _wind_materials
 
 
 func _is_blocked(pos: Vector2) -> bool:
@@ -74,13 +65,12 @@ func _is_blocked(pos: Vector2) -> bool:
 	return false
 
 
-func _make_grass_material(wind_str: float, wind_spd: float, backlight: Color) -> ShaderMaterial:
+func _make_grass_material(_wind_str: float, wind_spd: float, backlight: Color) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = GRASS_SHADER
-	mat.set_shader_parameter("wind_bend_scale", clampf(wind_str * 1.85, 0.08, 0.65))
-	mat.set_shader_parameter("wind_speed", wind_spd)
+	mat.set_shader_parameter("wind_bend_scale", clampf(_wind_str * 1.85, 0.08, 0.65))
+	mat.set_shader_parameter("wind_speed_scale", clampf(wind_spd / 1.35, 0.1, 3.0))
 	mat.set_shader_parameter("backlight_color", backlight)
-	_wind_materials.append(mat)
 	return mat
 
 
@@ -88,8 +78,8 @@ func _build_grass_tuft_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	const BLADES: int = 7
-	const SEGS: int = 3
+	const BLADES: int = 5
+	const SEGS: int = 2
 	var root_col := Color(0.11, 0.20, 0.08)
 	var mid_col := Color(0.24, 0.39, 0.12)
 	var tip_col := Color(0.42, 0.56, 0.18)
@@ -321,6 +311,7 @@ func _build_meadow_grass(rng: RandomNumberGenerator) -> void:
 	mmi.multimesh = mm
 	mmi.material_override = _make_grass_material(0.14, 1.55, Color(0.26, 0.38, 0.11))
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = 36.0
 	add_child(mmi)
 
 
@@ -362,6 +353,7 @@ func _build_forest_ferns(rng: RandomNumberGenerator) -> void:
 	mmi.multimesh = mm
 	mmi.material_override = _make_grass_material(0.09, 1.15, Color(0.18, 0.30, 0.08))
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = 36.0
 	add_child(mmi)
 
 
@@ -407,6 +399,7 @@ func _build_wildflowers(rng: RandomNumberGenerator) -> void:
 	mmi.multimesh = mm
 	mmi.material_override = _make_grass_material(0.16, 1.65, Color(0.32, 0.36, 0.16))
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = 36.0
 	add_child(mmi)
 
 

@@ -47,14 +47,22 @@ var _orig_sky_top: Color = Color.BLACK
 var _orig_sky_horizon: Color = Color.BLACK
 var _orig_fog_color: Color = Color.BLACK
 var _sky_cached: bool = false
+var _player: Node3D = null
+var _weather_system: Node = null
+var _last_sky_eased: float = -1.0
+var _last_ominous_applied: float = -1.0
 
 
 func _ready() -> void:
 	_locate_meshes()
 	_configure_meshes_and_materials()
 	if not Engine.is_editor_hint():
+		physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		_base_position = global_position
-		if affect_world_sky:
+		var root := get_tree().current_scene
+		if root != null:
+			_weather_system = root.get_node_or_null("WeatherSystem")
+		if affect_world_sky and _weather_system == null:
 			_cache_world_sky()
 
 
@@ -190,14 +198,23 @@ func _process(delta: float) -> void:
 				lerpf(0.92, 1.35, eased),
 				lerpf(1.0, 1.18, eased)
 			)
-		_set_ominous_intensity(eased)
+		if absf(eased - _last_ominous_applied) >= 0.002:
+			_set_ominous_intensity(eased)
+			_last_ominous_applied = eased
 		if affect_world_sky:
-			_update_world_sky(eased)
+			if _weather_system != null and is_instance_valid(_weather_system) and _weather_system.has_method("set_ominous_sky_factor"):
+				if absf(eased - _last_sky_eased) >= 0.015:
+					_weather_system.call("set_ominous_sky_factor", eased)
+					_last_sky_eased = eased
+			elif absf(eased - _last_sky_eased) >= 0.015:
+				_update_world_sky(eased)
+				_last_sky_eased = eased
 
 	if track_player and sun_pivot != null:
-		var player := get_tree().get_first_node_in_group("player") as Node3D
-		if player != null:
-			var target_pos: Vector3 = player.global_position + Vector3(0.0, 1.2, 0.0)
+		if _player == null or not is_instance_valid(_player):
+			_player = get_tree().get_first_node_in_group("player") as Node3D
+		if _player != null:
+			var target_pos: Vector3 = _player.global_position + Vector3(0.0, 1.2, 0.0)
 			var dir: Vector3 = (target_pos - sun_pivot.global_position).normalized()
 			if dir.length_squared() > 0.0001:
 				var target_yaw: float = atan2(dir.x, dir.z)
