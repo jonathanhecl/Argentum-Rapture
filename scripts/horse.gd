@@ -88,7 +88,11 @@ func _collect_meshes(root: Node) -> void:
 	if root == null:
 		return
 	if root is MeshInstance3D:
-		_horse_meshes.append(root)
+		var mi := root as MeshInstance3D
+		mi.lod_bias = 0.55
+		if mi.mesh != null and mi.mesh.get_aabb().get_longest_axis_size() < 0.14:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_horse_meshes.append(mi)
 	for child in root.get_children():
 		_collect_meshes(child)
 
@@ -206,7 +210,7 @@ func get_saddle_motion() -> Dictionary:
 	}
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if _model_pivot == null:
 		return
 

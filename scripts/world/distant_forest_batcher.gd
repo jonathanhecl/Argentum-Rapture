@@ -56,9 +56,19 @@ func _batch_children() -> void:
 		if mesh == null or transforms.is_empty():
 			continue
 
+		var sway: float = float(group_data["sway"])
+		var flutter: float = float(group_data["flutter"])
+		var height_scale: float = float(group_data["height_scale"])
+		var batched_mesh := mesh.duplicate() as Mesh
+		for surf_idx in range(batched_mesh.get_surface_count()):
+			var surf_mat := mesh.surface_get_material(surf_idx)
+			if surf_mat is StandardMaterial3D:
+				var smat := _get_or_create_wind_material(surf_mat as StandardMaterial3D, sway, flutter, height_scale)
+				batched_mesh.surface_set_material(surf_idx, smat)
+
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = mesh
+		mm.mesh = batched_mesh
 		mm.instance_count = transforms.size()
 		for i in range(transforms.size()):
 			mm.set_instance_transform(i, transforms[i])
@@ -67,15 +77,6 @@ func _batch_children() -> void:
 		mmi.name = String(group_data["name"])
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-		var sway: float = float(group_data["sway"])
-		var flutter: float = float(group_data["flutter"])
-		var height_scale: float = float(group_data["height_scale"])
-		for surf_idx in range(mesh.get_surface_count()):
-			var surf_mat := mesh.surface_get_material(surf_idx)
-			if surf_mat is StandardMaterial3D:
-				var smat := _get_or_create_wind_material(surf_mat as StandardMaterial3D, sway, flutter, height_scale)
-				mmi.set_surface_override_material(surf_idx, smat)
 
 		add_child(mmi)
 

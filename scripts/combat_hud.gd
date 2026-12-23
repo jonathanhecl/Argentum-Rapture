@@ -12,6 +12,9 @@ extends PanelContainer
 @onready var _damage_flash: ColorRect = get_node_or_null("../DamageFlash") as ColorRect
 
 var _flash_tween: Tween = null
+var _countdown_banner: PanelContainer = null
+var _countdown_label: Label = null
+var _countdown_tween: Tween = null
 var _power_level: int = 1
 var _meditating: bool = false
 var _blocking: bool = false
@@ -43,8 +46,82 @@ func _ready() -> void:
 		_on_power_changed(int(_player.get("power_level")), float(_player.get("focus")), 100.0)
 
 	var wm := get_node_or_null("../../WaveManager")
-	if wm != null and wm.has_signal("wave_updated"):
-		wm.wave_updated.connect(_on_wave_updated)
+	if wm != null:
+		if wm.has_signal("wave_updated"):
+			wm.wave_updated.connect(_on_wave_updated)
+		if wm.has_signal("countdown_updated"):
+			wm.countdown_updated.connect(_on_countdown_updated)
+	_build_countdown_banner()
+
+
+func _build_countdown_banner() -> void:
+	var hud_layer := get_parent()
+	if hud_layer == null:
+		return
+	var panel := PanelContainer.new()
+	panel.name = "WaveCountdownBanner"
+	panel.visible = false
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	panel.offset_left = -150.0
+	panel.offset_right = 150.0
+	panel.offset_top = 68.0
+	panel.offset_bottom = 116.0
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.06, 0.08, 0.07, 0.82)
+	style.border_width_left = 2
+	style.border_width_top = 2
+	style.border_width_right = 2
+	style.border_width_bottom = 2
+	style.border_color = Color(0.86, 0.72, 0.32, 0.90)
+	style.corner_radius_top_left = 8
+	style.corner_radius_top_right = 8
+	style.corner_radius_bottom_left = 8
+	style.corner_radius_bottom_right = 8
+	style.content_margin_left = 18.0
+	style.content_margin_right = 18.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
+	panel.add_theme_stylebox_override("panel", style)
+
+	var label := Label.new()
+	label.name = "CountdownLabel"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", 22)
+	label.add_theme_color_override("font_color", Color(0.96, 0.90, 0.56, 1.0))
+	label.text = "WAVE 1 IN 10s"
+	panel.add_child(label)
+
+	hud_layer.call_deferred("add_child", panel)
+	_countdown_banner = panel
+	_countdown_label = label
+
+
+func _on_countdown_updated(wave_num: int, seconds_left: int, active: bool) -> void:
+	if _countdown_banner == null or _countdown_label == null:
+		return
+	_countdown_banner.visible = active
+	if not active:
+		if _countdown_tween != null and _countdown_tween.is_valid():
+			_countdown_tween.kill()
+		_countdown_banner.scale = Vector2.ONE
+		return
+
+	_countdown_label.text = "WAVE %d IN %ds" % [wave_num, seconds_left]
+	if seconds_left <= 3:
+		_countdown_label.add_theme_color_override("font_color", Color(1.0, 0.68, 0.24, 1.0))
+		_countdown_banner.pivot_offset = _countdown_banner.size * 0.5
+		if _countdown_tween != null and _countdown_tween.is_valid():
+			_countdown_tween.kill()
+		_countdown_banner.scale = Vector2(1.08, 1.08)
+		_countdown_tween = create_tween()
+		_countdown_tween.tween_property(_countdown_banner, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		_countdown_label.add_theme_color_override("font_color", Color(0.96, 0.90, 0.56, 1.0))
+		_countdown_banner.scale = Vector2.ONE
 
 
 func _on_wave_updated(wave_num: int, enemies_remaining: int, status_text: String) -> void:

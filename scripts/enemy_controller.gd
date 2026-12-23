@@ -23,6 +23,7 @@ const RAGDOLL_DEATH_SCRIPT := preload("res://scripts/ragdoll_death.gd")
 const DAMAGE_NUMBER_SCRIPT := preload("res://scripts/damage_number.gd")
 const IMPACT_FEEDBACK_SCRIPT := preload("res://scripts/impact_feedback.gd")
 const CRIT_AUDIO_SCRIPT := preload("res://scripts/crit_audio.gd")
+const SPAWN_VFX_SCRIPT := preload("res://scripts/enemy_spawn_vfx.gd")
 const SFX_BOW_DRAW := preload("res://assets/audio/bow_draw.wav")
 const SFX_BOW_RELEASE := preload("res://assets/audio/bow_release.wav")
 const SFX_MAGIC_CHARGE := preload("res://assets/audio/magic_charge.wav")
@@ -116,6 +117,9 @@ var preferred_min_dist: float = 0.0
 var preferred_max_dist: float = 0.0
 var ranged_charge_time: float = 0.8
 var is_dead: bool = false
+var is_spawning: bool = false
+var _spawn_tween: Tween = null
+var _spawn_base_scale: Vector3 = Vector3.ONE
 
 var _is_charging_ranged: bool = false
 var _ranged_charge_timer: float = 0.0
@@ -217,7 +221,8 @@ func setup_archetype(id: String) -> void:
 	_wall_modifier = null
 
 	var s: float = cfg["model_scale"]
-	_model_pivot.scale = Vector3(s, s, s)
+	_spawn_base_scale = Vector3(s, s, s)
+	_model_pivot.scale = _spawn_base_scale
 
 	var ps := load(cfg["scene"]) as PackedScene
 	if ps != null:
@@ -311,6 +316,9 @@ func _configure_animations() -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
+		return
+	if is_spawning:
+		velocity = Vector3.ZERO
 		return
 
 	if not is_on_floor():
@@ -729,8 +737,73 @@ func _deliver_melee_hit(player: Node3D, dist: float, dir_norm: Vector3) -> void:
 	player.take_damage(final_dmg, dir_norm, hit_info)
 
 
+func play_spawn_emergence(delay: float = 0.0) -> void:
+	is_spawning = true
+	velocity = Vector3.ZERO
+	if _spawn_tween != null and _spawn_tween.is_valid():
+		_spawn_tween.kill()
+	if _hit_rig != null and is_instance_valid(_hit_rig):
+		_hit_rig.set_active(false)
+	if _health_bar != null:
+		_health_bar.visible = false
+	if _model_pivot != null:
+		_model_pivot.visible = false
+
+	var begin_emerge := func() -> void:
+		if not is_instance_valid(self) or is_dead:
+			return
+		var host: Node = get_parent()
+		if host != null:
+			SPAWN_VFX_SCRIPT.spawn_at(host, global_position)
+
+		var tint_mat := StandardMaterial3D.new()
+		tint_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		tint_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		tint_mat.albedo_color = Color(0.22, 0.96, 0.34, 0.76)
+
+		if _model_pivot != null:
+			_model_pivot.visible = true
+			_model_pivot.scale = _spawn_base_scale * Vector3(0.22, 0.10, 0.22)
+			_model_pivot.position.y = -0.32
+		for mi in _meshes:
+			if mi != null and is_instance_valid(mi):
+				mi.material_overlay = tint_mat
+
+		_spawn_tween = create_tween()
+		_spawn_tween.set_parallel(true)
+		if _model_pivot != null:
+			_spawn_tween.tween_property(_model_pivot, "scale", _spawn_base_scale, 0.48).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_spawn_tween.tween_property(_model_pivot, "position:y", 0.0, 0.48).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_spawn_tween.tween_property(tint_mat, "albedo_color:a", 0.0, 0.56).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_spawn_tween.finished.connect(func() -> void:
+			if not is_instance_valid(self):
+				return
+			for mi in _meshes:
+				if mi != null and is_instance_valid(mi) and mi.material_overlay == tint_mat:
+					mi.material_overlay = null
+			if _model_pivot != null:
+				_model_pivot.scale = _spawn_base_scale
+				_model_pivot.position.y = 0.0
+			if not is_dead:
+				if _hit_rig != null and is_instance_valid(_hit_rig):
+					_hit_rig.set_active(true)
+					_hit_rig.sync_now()
+				if _health_bar != null:
+					_health_bar.visible = true
+				reset_physics_interpolation()
+			is_spawning = false
+		)
+
+	if delay > 0.001:
+		var delay_tw := create_tween()
+		delay_tw.tween_interval(delay)
+		delay_tw.tween_callback(begin_emerge)
+	else:
+		begin_emerge.call()
+
+
 func take_damage(amount: int, knockback_dir: Vector3, play_hit_sfx: bool = true, hit_info: Dictionary = {}) -> void:
-	if is_dead:
+	if is_dead or is_spawning:
 		return
 	health = maxi(0, health - amount)
 	var is_kill: bool = health <= 0

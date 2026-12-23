@@ -14,6 +14,7 @@ var _mmi: MultiMeshInstance3D = null
 var _mm: MultiMesh = null
 var _player: Node3D = null
 var _rng := RandomNumberGenerator.new()
+var _sim_accum: float = 0.0
 
 # Per-fish simulation state
 var _positions: Array[Vector3] = []
@@ -39,6 +40,7 @@ var _fish_colors: Array[Color] = [
 
 
 func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	for child in get_children():
 		child.queue_free()
 
@@ -232,11 +234,19 @@ func _spawn_schools() -> void:
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint() or _mm == null:
 		return
-	var dt: float = minf(delta, 0.05)
+	_sim_accum += delta
+	if _sim_accum < 0.033:
+		return
+	var dt: float = minf(_sim_accum, 0.06)
+	_sim_accum = 0.0
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as Node3D
 
 	var player_pos: Vector3 = _player.global_position if _player != null else Vector3(999.0, 0.0, 999.0)
+	var basin_dx: float = player_pos.x - LAGOON_SCRIPT.BASIN_CENTER.x
+	var basin_dz: float = player_pos.z - LAGOON_SCRIPT.BASIN_CENTER.y
+	if _player != null and (basin_dx * basin_dx + basin_dz * basin_dz) > 784.0:
+		return
 
 	for i in range(fish_count):
 		var pos: Vector3 = _positions[i]

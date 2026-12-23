@@ -2,6 +2,7 @@ extends Node3D
 ## Spawns escalating enemy waves (starting 1v1) and drops spinning lootable armor on death.
 
 signal wave_updated(wave_num: int, enemies_remaining: int, status_text: String)
+signal countdown_updated(wave_num: int, seconds_left: int, active: bool)
 
 const ENEMY_SCENE: PackedScene = preload("res://scenes/enemies/enemy.tscn")
 const LOOT_SCENE: PackedScene = preload("res://scenes/items/armor_loot.tscn")
@@ -20,8 +21,8 @@ const ARCHETYPE_SHIELDS := {
 	"blackguard": "kite_shield",
 }
 
-@export var first_wave_delay: float = 2.0
-@export var between_wave_delay: float = 3.5
+@export var first_wave_delay: float = 10.0
+@export var between_wave_delay: float = 10.0
 @export var loot_drop_chance: float = 0.65
 @export var max_ground_loot: int = 6
 @export var heart_drop_base_chance: float = 0.40
@@ -45,7 +46,8 @@ var _active_enemies: Array[Node] = []
 var _ground_loot: Array[Node] = []
 var _first_kill_done: bool = false
 var _wave_pending: bool = false
-var _spawn_timer: float = 2.0
+var _spawn_timer: float = 10.0
+var _last_countdown_sec: int = -1
 
 
 var _waves_started: bool = false
@@ -63,9 +65,24 @@ func start_waves() -> void:
 	if _waves_started:
 		return
 	_waves_started = true
+	_schedule_next_wave(first_wave_delay)
+
+
+func _schedule_next_wave(delay_sec: float) -> void:
 	_wave_pending = true
-	_spawn_timer = first_wave_delay
-	wave_updated.emit(1, 0, "Wave 1 incoming...")
+	_spawn_timer = maxf(0.1, delay_sec)
+	_last_countdown_sec = -1
+	_emit_countdown_if_changed()
+
+
+func _emit_countdown_if_changed() -> void:
+	var secs: int = maxi(1, ceili(_spawn_timer))
+	if secs == _last_countdown_sec:
+		return
+	_last_countdown_sec = secs
+	var next_wave: int = current_wave + 1
+	wave_updated.emit(next_wave, 0, "Wave %d in %ds..." % [next_wave, secs])
+	countdown_updated.emit(next_wave, secs, true)
 
 
 func _process(delta: float) -> void:
@@ -73,7 +90,11 @@ func _process(delta: float) -> void:
 		_spawn_timer -= delta
 		if _spawn_timer <= 0.0:
 			_wave_pending = false
+			_last_countdown_sec = -1
+			countdown_updated.emit(current_wave + 1, 0, false)
 			_start_next_wave()
+		else:
+			_emit_countdown_if_changed()
 
 
 func _get_wave_roster(wave_num: int) -> Array[String]:
@@ -113,6 +134,8 @@ func _start_next_wave() -> void:
 		get_parent().add_child(enemy)
 		(enemy as Node3D).global_position = spawn_pos
 		enemy.died.connect(_on_enemy_died)
+		if enemy.has_method("play_spawn_emergence"):
+			enemy.play_spawn_emergence(float(i) * 0.12)
 		_active_enemies.append(enemy)
 
 	wave_updated.emit(current_wave, _active_enemies.size(), "")
@@ -146,9 +169,7 @@ func _on_enemy_died(enemy: Node3D, armor_set_id: String, drop_pos: Vector3) -> v
 	if _active_enemies.is_empty():
 		if player != null and player.has_method("heal"):
 			player.heal(25)
-		wave_updated.emit(current_wave, 0, "Wave %d Cleared! Next soon..." % current_wave)
-		_wave_pending = true
-		_spawn_timer = between_wave_delay
+		_schedule_next_wave(between_wave_delay)
 	else:
 		wave_updated.emit(current_wave, _active_enemies.size(), "")
 
@@ -206,6 +227,4 @@ func reset_waves() -> void:
 			e.queue_free()
 	_active_enemies.clear()
 	current_wave = 0
-	_wave_pending = true
-	_spawn_timer = first_wave_delay
-	wave_updated.emit(1, 0, "Wave 1 incoming...")
+	_schedule_next_wave(first_wave_delay)

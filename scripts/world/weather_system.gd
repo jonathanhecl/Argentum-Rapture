@@ -13,7 +13,7 @@ enum WeatherState {
 	STORM = 3,
 }
 
-const WIND_CUTOUT_SHADER: Shader = preload("res://assets/shaders/cabin_roof_cutout.gdshader")
+const OPAQUE_WIND_SHADER: Shader = preload("res://assets/shaders/foliage_wind.gdshader")
 const RAIN_AUDIO_STREAM: AudioStream = preload("res://assets/audio/ambient_rain.wav")
 const THUNDER_AUDIO_STREAM: AudioStream = preload("res://assets/audio/ambient_thunder.wav")
 
@@ -143,12 +143,23 @@ var _player: Node3D = null
 var _class_selector: Control = null
 
 var _wind_materials: Array[ShaderMaterial] = []
+var _water_material: ShaderMaterial = null
 var _shared_convert_cache: Dictionary = {}
 var _rain_particles: GPUParticles3D = null
 var _rain_process: ParticleProcessMaterial = null
 var _leaf_particles: GPUParticles3D = null
 var _leaf_process: ParticleProcessMaterial = null
 var _indoor_muffle: float = 0.0
+var _ominous_sky_factor: float = 0.0
+var _last_applied_rain: float = -1.0
+var _sky_update_accum: float = 0.25
+var _last_sky_top: Color = Color(-1.0, -1.0, -1.0)
+var _last_sky_horizon: Color = Color(-1.0, -1.0, -1.0)
+var _last_fog_color: Color = Color(-1.0, -1.0, -1.0)
+var _last_fog_begin: float = -1.0
+var _last_fog_end: float = -1.0
+var _last_fog_density: float = -1.0
+var _sky_dirty: bool = true
 
 
 func _ready() -> void:
@@ -183,6 +194,7 @@ func _bind_scene_references() -> void:
 
 func _collect_wind_materials(root: Node) -> void:
 	_wind_materials.clear()
+	_water_material = null
 	_shared_convert_cache.clear()
 	var seen: Dictionary = {}
 
@@ -193,26 +205,14 @@ func _collect_wind_materials(root: Node) -> void:
 				if item is ShaderMaterial and not seen.has(item):
 					seen[item] = true
 					_wind_materials.append(item)
+					if item.shader != null and item.shader.resource_path.ends_with("lagoon_water.gdshader"):
+						_water_material = item
 
 	var env_node := root.get_node_or_null("Environment")
 	if env_node != null:
 		for child in env_node.get_children():
 			if child.name.begins_with("Bush_"):
 				_convert_subtree_to_wind(child, 0.14, 0.045, 0.85, seen)
-
-	var distant := root.get_node_or_null("DistantForest")
-	if distant != null:
-		for child in distant.get_children():
-			if child.name == "ForestFloor":
-				continue
-			var is_bush := child.name.begins_with("EdgeBush")
-			_convert_subtree_to_wind(
-				child,
-				0.14 if is_bush else 0.25,
-				0.045 if is_bush else 0.05,
-				0.90 if is_bush else 4.8,
-				seen
-			)
 
 
 func _convert_subtree_to_wind(node: Node, sway: float, flutter: float, height_scale: float, seen: Dictionary) -> void:
@@ -245,7 +245,7 @@ func _convert_subtree_to_wind(node: Node, sway: float, flutter: float, height_sc
 
 func _build_wind_material_from_std(sm: StandardMaterial3D, sway: float, flutter: float, height_scale: float) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
-	mat.shader = WIND_CUTOUT_SHADER
+	mat.shader = OPAQUE_WIND_SHADER
 	mat.set_shader_parameter("albedo_color", sm.albedo_color)
 	if sm.albedo_texture != null:
 		mat.set_shader_parameter("albedo_texture", sm.albedo_texture)
@@ -370,6 +370,13 @@ func _build_particles() -> void:
 	add_child(_leaf_particles)
 
 
+func set_ominous_sky_factor(value: float) -> void:
+	var clamped := clampf(value, 0.0, 1.0)
+	if absf(clamped - _ominous_sky_factor) >= 0.015:
+		_ominous_sky_factor = clamped
+		_sky_dirty = true
+
+
 func get_wind_material_count() -> int:
 	return _wind_materials.size()
 
@@ -384,6 +391,7 @@ func set_weather(state_index: int, immediate: bool = false) -> void:
 	_state_timer = _rng.randf_range(float(p["duration_min"]), float(p["duration_max"]))
 	_target_speed = transition_speed if not immediate else 10.0
 
+	_sky_dirty = true
 	if immediate:
 		_cur_sun_energy = float(p["sun_energy"])
 		_cur_sun_color = p["sun_color"]
@@ -400,6 +408,7 @@ func set_weather(state_index: int, immediate: bool = false) -> void:
 		_cur_wind_db = float(p["wind_db"])
 		_cur_bird_db = float(p["bird_db"])
 		_cur_leaf_ratio = float(p["leaf_ratio"])
+		_sky_update_accum = 0.25
 		_apply_all(0.0)
 
 	if _weather_label != null:
@@ -476,23 +485,44 @@ func _apply_all(delta: float) -> void:
 	if _sun != null:
 		_sun.light_energy = _cur_sun_energy + _lightning_flash * 1.85
 		_sun.light_color = _cur_sun_color.lerp(Color(0.86, 0.93, 1.0), _lightning_flash * 0.85)
-	if _sky_mat != null:
-		_sky_mat.sky_top_color = _cur_sky_top.lerp(Color(0.55, 0.64, 0.78), _lightning_flash * 0.55)
-		_sky_mat.sky_horizon_color = _cur_sky_horizon.lerp(Color(0.76, 0.84, 0.94), _lightning_flash * 0.55)
-	if _env != null:
-		_env.fog_depth_begin = _cur_fog_begin
-		_env.fog_depth_end = _cur_fog_end
-		_env.fog_density = _cur_fog_density
-		_env.fog_light_color = _cur_fog_color
 
-	for mat in _wind_materials:
-		if mat == null or not is_instance_valid(mat):
-			continue
-		mat.set_shader_parameter("wind_direction", current_wind_dir)
-		mat.set_shader_parameter("wind_strength", live_wind_strength)
-		mat.set_shader_parameter("wind_speed", current_wind_speed)
-		if mat.shader != null and mat.shader.resource_path.ends_with("lagoon_water.gdshader"):
-			mat.set_shader_parameter("rain_intensity", current_rain)
+	_sky_update_accum += delta
+	var flash_active := _lightning_flash > 0.001
+	var target_sky_top := _cur_sky_top.lerp(Color(0.24, 0.09, 0.07, 1.0), _ominous_sky_factor).lerp(Color(0.55, 0.64, 0.78), _lightning_flash * 0.55)
+	var target_sky_horizon := _cur_sky_horizon.lerp(Color(0.82, 0.34, 0.14, 1.0), _ominous_sky_factor).lerp(Color(0.76, 0.84, 0.94), _lightning_flash * 0.55)
+	var target_fog_color := _cur_fog_color.lerp(Color(0.62, 0.34, 0.22, 1.0), _ominous_sky_factor * 0.85)
+
+	if _sky_mat != null and (flash_active or _sky_dirty or _sky_update_accum >= 0.25):
+		if flash_active or _sky_dirty or _color_diff(target_sky_top, _last_sky_top) > 0.003 or _color_diff(target_sky_horizon, _last_sky_horizon) > 0.003:
+			_sky_mat.sky_top_color = target_sky_top
+			_sky_mat.sky_horizon_color = target_sky_horizon
+			_last_sky_top = target_sky_top
+			_last_sky_horizon = target_sky_horizon
+		if _sky_update_accum >= 0.25:
+			_sky_update_accum = 0.0
+		_sky_dirty = false
+
+	if _env != null:
+		if absf(_cur_fog_begin - _last_fog_begin) > 0.02:
+			_env.fog_depth_begin = _cur_fog_begin
+			_last_fog_begin = _cur_fog_begin
+		if absf(_cur_fog_end - _last_fog_end) > 0.02:
+			_env.fog_depth_end = _cur_fog_end
+			_last_fog_end = _cur_fog_end
+		if absf(_cur_fog_density - _last_fog_density) > 0.002:
+			_env.fog_density = _cur_fog_density
+			_last_fog_density = _cur_fog_density
+		if _color_diff(target_fog_color, _last_fog_color) > 0.003:
+			_env.fog_light_color = target_fog_color
+			_last_fog_color = target_fog_color
+
+	RenderingServer.global_shader_parameter_set(&"wind_direction", current_wind_dir)
+	RenderingServer.global_shader_parameter_set(&"wind_strength", live_wind_strength)
+	RenderingServer.global_shader_parameter_set(&"wind_speed", current_wind_speed)
+
+	if _water_material != null and is_instance_valid(_water_material) and absf(current_rain - _last_applied_rain) > 0.002:
+		_water_material.set_shader_parameter("rain_intensity", current_rain)
+		_last_applied_rain = current_rain
 
 	if _rain_particles != null and _rain_process != null:
 		if _player != null and is_instance_valid(_player):
@@ -529,3 +559,7 @@ func _apply_all(delta: float) -> void:
 		else:
 			if _rain_audio.playing:
 				_rain_audio.stop()
+
+
+func _color_diff(a: Color, b: Color) -> float:
+	return maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b)))
