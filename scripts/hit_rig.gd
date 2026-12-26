@@ -215,13 +215,19 @@ static func sweep_sphere(
 
 	var hit_t: float = 0.0
 	var hit_detected: bool = false
-	if motion.length_squared() < 1e-10:
-		var init_rest: Dictionary = space_state.get_rest_info(query)
-		if init_rest.is_empty():
-			return {}
+	var rest: Dictionary = {}
+
+	# Check immediate overlap at `from` (t = 0) so point-blank sweeps never miss an already-overlapping HitRig.
+	query.motion = Vector3.ZERO
+	var init_rest: Dictionary = space_state.get_rest_info(query)
+	if not init_rest.is_empty():
 		hit_detected = true
 		hit_t = 0.0
+		rest = init_rest
+	elif motion.length_squared() < 1e-10:
+		return {}
 	else:
+		query.motion = motion
 		var fractions: PackedFloat32Array = space_state.cast_motion(query)
 		if fractions.size() < 2:
 			return {}
@@ -231,19 +237,18 @@ static func sweep_sphere(
 			return {}
 		hit_detected = true
 		hit_t = clampf(unsafe_t, 0.0, 1.0)
+		# Query contact details at the first unsafe position along the sweep.
+		query.motion = Vector3.ZERO
+		query.transform = Transform3D(Basis.IDENTITY, from + motion * hit_t)
+		rest = space_state.get_rest_info(query)
+		if rest.is_empty():
+			# Fallback slightly past unsafe_t or exact ray along the sweep segment.
+			var ray_hit := resolve_hit(space_state, from, to, exclude, mask, collide_with_areas)
+			if not ray_hit.is_empty():
+				return ray_hit
+			return {}
 
 	if not hit_detected:
-		return {}
-
-	# Query contact details at the first unsafe position along the sweep.
-	query.motion = Vector3.ZERO
-	query.transform = Transform3D(Basis.IDENTITY, from + motion * hit_t)
-	var rest: Dictionary = space_state.get_rest_info(query)
-	if rest.is_empty():
-		# Fallback slightly past unsafe_t or exact ray along the sweep segment.
-		var ray_hit := resolve_hit(space_state, from, to, exclude, mask, collide_with_areas)
-		if not ray_hit.is_empty():
-			return ray_hit
 		return {}
 
 	var collider_id: int = int(rest.get("collider_id", 0))

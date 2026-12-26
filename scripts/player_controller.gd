@@ -2084,37 +2084,48 @@ func _get_projectile_exclude_rids() -> Array[RID]:
 	return rids
 
 
-func _get_aim_target_point(max_dist: float = 80.0) -> Vector3:
+func _get_aim_ray() -> Dictionary:
 	if _aim_cam == null:
 		var fwd := -model_pivot.global_transform.basis.z
 		fwd.y = 0.0
-		return global_position + Vector3(0.0, 1.28, 0.0) + fwd.normalized() * max_dist
+		var fallback_dir := fwd.normalized() if fwd.length_squared() > 0.0001 else Vector3.FORWARD
+		var fallback_orig := global_position + Vector3(0.0, 1.38, 0.0)
+		return {"orig": fallback_orig, "start": fallback_orig, "dir": fallback_dir}
 	var vp := get_viewport()
-	var center := (vp.get_visible_rect().size * 0.5) if vp != null else Vector2(576.0, 324.0)
+	var center := (vp.get_visible_rect().size * 0.5) if vp != null else Vector2(960.0, 540.0)
 	var ray_orig := _aim_cam.project_ray_origin(center)
 	var ray_dir := _aim_cam.project_ray_normal(center)
 	var ray_start := ray_orig
-	if is_mounted:
-		# Advance ray origin to the rider plane so objects behind the horse/rider never steal the reticle ray
-		# and close targets directly in front of the horse are never rejected by a camera-based min_dist.
-		var forward_to_rider := (global_position - ray_orig).dot(ray_dir)
-		if forward_to_rider > 0.0:
-			ray_start = ray_orig + ray_dir * maxf(0.0, forward_to_rider - 0.15)
+	if is_mounted or (spring_arm != null and spring_arm.spring_length > 0.08):
+		# Advance ray origin to the player plane so objects behind the player/horse never steal the reticle ray
+		# and close targets directly in front are never rejected.
+		var forward_to_player := (global_position - ray_orig).dot(ray_dir)
+		if forward_to_player > 0.0:
+			ray_start = ray_orig + ray_dir * maxf(0.0, forward_to_player - 0.10)
+	return {"orig": ray_orig, "start": ray_start, "dir": ray_dir}
+
+
+func _get_aim_target_point(max_dist: float = 80.0) -> Vector3:
+	var aim := _get_aim_ray()
+	var ray_orig: Vector3 = aim["orig"]
+	var ray_start: Vector3 = aim["start"]
+	var ray_dir: Vector3 = aim["dir"]
 	var world := get_world_3d()
 	if world != null and world.direct_space_state != null:
 		var hit := _resolve_live_hit(world.direct_space_state, ray_start, ray_orig + ray_dir * max_dist, _get_projectile_exclude_rids())
 		if not hit.is_empty():
 			var hit_pos: Vector3 = hit["position"]
-			var min_dist := 0.35 if _is_first_person_view() else (0.25 if is_mounted else 1.35)
-			if ray_start.distance_to(hit_pos) > min_dist:
+			if bool(hit.get("is_hitbox", false)):
+				return hit_pos
+			if ray_start.distance_to(hit_pos) > 0.15:
 				return hit_pos
 	return ray_orig + ray_dir * max_dist
 
 
-func _resolve_live_hit(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, base_exclude: Array[RID], radius: float = 0.0) -> Dictionary:
+func _resolve_live_hit(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, base_exclude: Array[RID], radius: float = 0.0, mask: int = HitRig.LAYER_PROJECTILE_MASK) -> Dictionary:
 	var exclude := base_exclude.duplicate()
 	for _attempt in range(3):
-		var hit: Dictionary = HitRig.sweep_sphere(space, from, to, radius, exclude, HitRig.LAYER_PROJECTILE_MASK) if radius > 0.0 else HitRig.resolve_hit(space, from, to, exclude, HitRig.LAYER_PROJECTILE_MASK)
+		var hit: Dictionary = HitRig.sweep_sphere(space, from, to, radius, exclude, mask) if radius > 0.0 else HitRig.resolve_hit(space, from, to, exclude, mask)
 		if hit.is_empty():
 			return {}
 		if bool(hit.get("is_hitbox", false)):
@@ -2321,10 +2332,19 @@ func _fire_bow_arrow(charge: float = 1.0, launch_pos_override: Vector3 = Vector3
 		return
 	var fallback_pos := _get_bow_grip_world_pos()
 	var spawn_pos := launch_pos_override if launch_pos_override.is_finite() else fallback_pos
+	var aim := _get_aim_ray()
+	var sim_start: Vector3 = aim["start"]
+	var aim_dir: Vector3 = aim["dir"]
 	var target_pt := _get_aim_target_point(80.0)
-	var dir := (target_pt - spawn_pos).normalized()
-	if dir.length_squared() < 0.0001:
-		dir = -model_pivot.global_transform.basis.z.normalized()
+	var to_target := target_pt - sim_start
+	var target_dist := to_target.length()
+	var dir := (to_target / target_dist) if target_dist > 0.05 else aim_dir
+	if dir.dot(aim_dir) < 0.5:
+		dir = aim_dir
+	var raw_vis_off: Vector3 = spawn_pos - sim_start
+	var fwd_off: float = clampf(raw_vis_off.dot(dir), 0.0, maxf(0.0, target_dist - 0.15))
+	var lat_off: Vector3 = raw_vis_off - dir * raw_vis_off.dot(dir)
+	var visual_offset: Vector3 = lat_off + dir * fwd_off
 
 	var c := clampf(charge, 0.0, 1.0)
 	var arrow_root := _create_arrow_visual(true)
@@ -2350,8 +2370,7 @@ func _fire_bow_arrow(charge: float = 1.0, launch_pos_override: Vector3 = Vector3
 	arrow_root.add_child(flight_audio)
 
 	host.add_child(arrow_root)
-	var offset_forward := 0.06 if launch_pos_override.is_finite() else 0.22
-	var start_pos := spawn_pos + dir * offset_forward
+	var start_pos := sim_start + visual_offset
 	arrow_root.global_position = start_pos
 	_safe_look_at(arrow_root, start_pos, dir)
 	if flight_audio.stream != null:
@@ -2376,6 +2395,10 @@ func _fire_bow_arrow(charge: float = 1.0, launch_pos_override: Vector3 = Vector3
 	var dmg := maxi(5, int(round(float(attack_damage) * lerpf(0.35, 1.95, pow(c, 1.15)))))
 	_active_arrows.append({
 		"node": arrow_root,
+		"sim_pos": sim_start,
+		"visual_offset": visual_offset,
+		"visual_blend": 0.0,
+		"visual_blend_dur": 0.08,
 		"vel": dir * launch_speed,
 		"dir": dir,
 		"speed": launch_speed,
@@ -2392,10 +2415,19 @@ func _fire_magic_orb(spawn_pos: Vector3, charge: float) -> void:
 	var host := get_parent()
 	if host == null:
 		return
+	var aim := _get_aim_ray()
+	var sim_start: Vector3 = aim["start"]
+	var aim_dir: Vector3 = aim["dir"]
 	var target_pt := _get_aim_target_point(80.0)
-	var dir := (target_pt - spawn_pos).normalized()
-	if dir.length_squared() < 0.0001:
-		dir = -model_pivot.global_transform.basis.z.normalized()
+	var to_target := target_pt - sim_start
+	var target_dist := to_target.length()
+	var dir := (to_target / target_dist) if target_dist > 0.05 else aim_dir
+	if dir.dot(aim_dir) < 0.5:
+		dir = aim_dir
+	var raw_vis_off: Vector3 = spawn_pos - sim_start
+	var fwd_off: float = clampf(raw_vis_off.dot(dir), 0.0, maxf(0.0, target_dist - 0.15))
+	var lat_off: Vector3 = raw_vis_off - dir * raw_vis_off.dot(dir)
+	var visual_offset: Vector3 = lat_off + dir * fwd_off
 
 	var c := clampf(charge, 0.0, 1.0)
 	var base_scale := lerpf(0.48, 1.35, c)
@@ -2403,7 +2435,7 @@ func _fire_magic_orb(spawn_pos: Vector3, charge: float) -> void:
 	orb_root.name = "FiredMagicOrb"
 	orb_root.scale = Vector3.ONE * base_scale
 	host.add_child(orb_root)
-	var start_pos := spawn_pos + dir * 0.14
+	var start_pos := sim_start + visual_offset
 	orb_root.global_position = start_pos
 	_safe_look_at(orb_root, start_pos, dir)
 	_spawn_arrow_air_ring(start_pos, dir, c, Color(0.42, 0.92, 1.0), 0.85)
@@ -2424,6 +2456,10 @@ func _fire_magic_orb(spawn_pos: Vector3, charge: float) -> void:
 	var dmg := maxi(6, int(round(float(attack_damage) * lerpf(0.35, 2.15, pow(c, 1.20)))))
 	_active_magic_orbs.append({
 		"node": orb_root,
+		"sim_pos": sim_start,
+		"visual_offset": visual_offset,
+		"visual_blend": 0.0,
+		"visual_blend_dur": 0.10,
 		"dir": dir,
 		"speed": lerpf(18.0, 26.0, c),
 		"life": 7.5,
@@ -2453,6 +2489,7 @@ func _update_arrows(delta: float) -> void:
 			continue
 
 		var vel: Vector3 = arrow.get("vel", (arrow["dir"] as Vector3) * float(arrow.get("speed", 25.0)))
+		var vel_prev := vel
 		var grav: float = float(arrow.get("gravity", ARROW_GRAVITY))
 		vel.y -= grav * delta
 		arrow["vel"] = vel
@@ -2460,10 +2497,11 @@ func _update_arrows(delta: float) -> void:
 		arrow["dir"] = flight_dir
 
 		var charge: float = float(arrow.get("charge", 1.0))
-		var step: Vector3 = vel * delta
+		var step: Vector3 = (vel_prev + vel) * 0.5 * delta
 		var step_len := step.length()
-		var p0 := node.global_position
+		var p0: Vector3 = arrow.get("sim_pos", node.global_position)
 		var p1 := p0 + step
+		arrow["sim_pos"] = p1
 		FoliageInteraction.push_frame_interactor(p1, flight_dir, 1.45, 0.72 * lerpf(0.65, 1.15, charge))
 
 		arrow["ring_timer"] = float(arrow.get("ring_timer", 0.0)) - delta
@@ -2474,9 +2512,17 @@ func _update_arrows(delta: float) -> void:
 		var world_hit: Dictionary = {}
 		var world_hit_dist_sq := INF
 		if space != null:
-			world_hit = _resolve_live_hit(space, p0, p1, _get_projectile_exclude_rids())
+			var exclude := _get_projectile_exclude_rids()
+			world_hit = _resolve_live_hit(space, p0, p1, exclude)
 			if not world_hit.is_empty():
 				world_hit_dist_sq = p0.distance_squared_to(world_hit["position"])
+			if world_hit.is_empty() or not bool(world_hit.get("is_hitbox", false)):
+				var hb_hit := _resolve_live_hit(space, p0, p1, exclude, 0.055, HitRig.LAYER_HITBOX)
+				if not hb_hit.is_empty():
+					var hb_dist_sq := p0.distance_squared_to(hb_hit["position"])
+					if world_hit.is_empty() or hb_dist_sq <= world_hit_dist_sq:
+						world_hit = hb_hit
+						world_hit_dist_sq = hb_dist_sq
 
 		var hit_loot: Node3D = null
 		var hit_loot_pos := Vector3.ZERO
@@ -2573,8 +2619,13 @@ func _update_arrows(delta: float) -> void:
 				_lodge_arrow(node, hit_pos, flight_dir, collider as Node3D, 12.0)
 			continue
 
-		node.global_position = p1
-		_safe_look_at(node, p1, flight_dir)
+		var vis_blend: float = minf(float(arrow.get("visual_blend", 0.0)) + delta, float(arrow.get("visual_blend_dur", 0.08)))
+		arrow["visual_blend"] = vis_blend
+		var vis_t: float = clampf(vis_blend / maxf(float(arrow.get("visual_blend_dur", 0.08)), 0.001), 0.0, 1.0)
+		var vis_rem: float = (1.0 - vis_t) * (1.0 - vis_t)
+		var vis_off: Vector3 = arrow.get("visual_offset", Vector3.ZERO)
+		node.global_position = p1 + vis_off * vis_rem
+		_safe_look_at(node, node.global_position, flight_dir)
 		var roll: float = float(arrow.get("roll", 0.0)) + 10.0 * delta
 		arrow["roll"] = roll
 		node.rotate_object_local(Vector3.FORWARD, roll)
@@ -2974,8 +3025,9 @@ func _update_magic_orbs(delta: float) -> void:
 			orb["ring_timer"] = 0.065
 			_spawn_arrow_air_ring(node.global_position, dir, orb_charge, Color(0.42, 0.92, 1.0), 0.85)
 		var step: Vector3 = dir * float(orb["speed"]) * delta
-		var p0 := node.global_position
+		var p0: Vector3 = orb.get("sim_pos", node.global_position)
 		var p1 := p0 + step
+		orb["sim_pos"] = p1
 		FoliageInteraction.push_frame_interactor(p1, dir, 2.15, 0.92)
 		var traveled: float = float(orb.get("traveled", 0.0)) + step.length()
 		var max_dist: float = float(orb.get("max_distance", MAGIC_ORB_MAX_DISTANCE))
@@ -3013,7 +3065,10 @@ func _update_magic_orbs(delta: float) -> void:
 					continue
 				var e3 := en as Node3D
 				var is_direct := (e3 == direct_enemy)
-				var dist_to_impact := e3.global_position.distance_to(impact_pt)
+				var dist_to_impact := minf(
+					e3.global_position.distance_to(impact_pt),
+					(e3.global_position + Vector3(0.0, 1.0, 0.0)).distance_to(impact_pt)
+				)
 				if not is_direct and dist_to_impact > splash_r:
 					continue
 				var kb := e3.global_position - impact_pt
@@ -3077,7 +3132,12 @@ func _update_magic_orbs(delta: float) -> void:
 			if orb_light != null:
 				orb_light.light_energy = lerpf(2.2, 0.0, fade_t)
 
-		node.global_position = p1
+		var orb_vis_blend: float = minf(float(orb.get("visual_blend", 0.0)) + delta, float(orb.get("visual_blend_dur", 0.10)))
+		orb["visual_blend"] = orb_vis_blend
+		var orb_vis_t: float = clampf(orb_vis_blend / maxf(float(orb.get("visual_blend_dur", 0.10)), 0.001), 0.0, 1.0)
+		var orb_vis_rem: float = (1.0 - orb_vis_t) * (1.0 - orb_vis_t)
+		var orb_vis_off: Vector3 = orb.get("visual_offset", Vector3.ZERO)
+		node.global_position = p1 + orb_vis_off * orb_vis_rem
 		remaining.append(orb)
 
 	_active_magic_orbs = remaining
