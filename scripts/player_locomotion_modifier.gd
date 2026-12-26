@@ -148,7 +148,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	# Smooth locomotion signals (frame-rate independent)
 	_s_speed = lerpf(_s_speed, clampf(speed_ratio, 0.0, 1.25), 1.0 - exp(-11.0 * dt))
 	_s_accel = lerpf(_s_accel, clampf(forward_accel, -20.0, 20.0), 1.0 - exp(-10.0 * dt))
-	_s_turn = lerpf(_s_turn, clampf(turn_rate, -10.0, 10.0), 1.0 - exp(-12.0 * dt))
+	_s_turn = lerpf(_s_turn, clampf(turn_rate, -4.5, 4.5), 1.0 - exp(-8.0 * dt))
 	_s_look = lerpf(_s_look, clampf(steer_look_yaw, -1.2, 1.2), 1.0 - exp(-10.0 * dt))
 	_s_strafe = lerpf(_s_strafe, clampf(local_strafe, -1.0, 1.0), 1.0 - exp(-10.0 * dt))
 	var air_target: float = 0.0 if is_on_floor else 1.0
@@ -162,12 +162,13 @@ func _process_modification_with_delta(delta: float) -> void:
 
 	var ground_w: float = 1.0 - _s_air_blend
 	var move_w: float = clampf((_s_speed - 0.03) / 0.22, 0.0, 1.0) * ground_w
+	var run_w: float = clampf((_s_speed - 0.32) / 0.58, 0.0, 1.0) * ground_w
 	var idle_w: float = clampf(1.0 - _s_speed * 6.5, 0.0, 1.0) * ground_w
 	var sin_stride: float = sin(stride_phase)
 	var cos_stride2: float = cos(stride_phase * 2.0)
 
-	var bank: float = clampf(_s_turn * (0.042 + 0.052 * _s_speed) + _s_strafe * 0.075, -0.22, 0.22)
-	var look_yaw: float = clampf(_s_look * 0.48 + _s_turn * 0.075, -0.36, 0.36)
+	var bank: float = clampf(_s_turn * 0.022 * run_w - _s_strafe * 0.028 * move_w, -0.085, 0.085)
+	var look_yaw: float = clampf(_s_look * 0.34 + _s_turn * 0.042, -0.32, 0.32)
 	var idle_breath: float = sin(_idle_time * 1.75)
 
 	# 1. Pelvis weight-shift, vertical elasticity, and landing drop
@@ -178,9 +179,9 @@ func _process_modification_with_delta(delta: float) -> void:
 		skel.set_bone_pose_position(_pelvis_idx, pelvis_pos)
 
 		var pelvis_roll: float = (
-			sin_stride * 0.042 * move_w
-			+ sin(_idle_time * 0.72) * 0.018 * idle_w * _upper_blend
-			- bank * 0.22
+			sin_stride * 0.036 * move_w
+			+ sin(_idle_time * 0.72) * 0.014 * idle_w * _upper_blend
+			- bank * 0.35
 		)
 		_apply_additive_skel_rotation(skel, _pelvis_idx, Quaternion(Vector3.BACK, pelvis_roll), _loco_blend)
 
@@ -193,32 +194,31 @@ func _process_modification_with_delta(delta: float) -> void:
 		_apply_additive_skel_rotation(skel, _shin_l_idx, shin_flex, _loco_blend)
 		_apply_additive_skel_rotation(skel, _shin_r_idx, shin_flex, _loco_blend)
 
-	# 3. Spine & Chest dynamic lean, turn banking, and counter-rotation
+	# 3. Spine & Chest dynamic lean, subtle athletic turn banking, and counter-rotation
 	var spine_pitch: float = (
-		deg_to_rad(lerpf(0.0, 9.5, clampf(_s_speed, 0.0, 1.0))) * ground_w
-		+ clampf(_s_accel * 0.011, -0.09, 0.11)
+		deg_to_rad(lerpf(0.0, 7.5, clampf(_s_speed, 0.0, 1.0))) * ground_w
+		+ clampf(_s_accel * 0.010, -0.08, 0.10)
 		+ _land_pos * 0.14
 		+ clampf(vertical_vel * 0.016, -0.10, 0.12) * _s_air_blend
-		+ idle_breath * 0.022 * idle_w
+		+ idle_breath * 0.020 * idle_w
 	)
-	var spine_yaw: float = -sin_stride * 0.052 * move_w + look_yaw * 0.16
+	var spine_yaw: float = -sin_stride * 0.048 * move_w + look_yaw * 0.18
 	var ub_w: float = _loco_blend * lerpf(0.22, 1.0, _upper_blend)
 
 	if ub_w > 0.001:
 		var s1_rot: Quaternion = (
 			Quaternion(Vector3.RIGHT, spine_pitch * 0.30)
-			* Quaternion(Vector3.BACK, -bank * 0.30)
-			* Quaternion(Vector3.UP, spine_yaw * 0.30)
+			* Quaternion(Vector3.BACK, -bank * 0.22)
+			* Quaternion(Vector3.UP, spine_yaw * 0.25)
 		)
 		var s2_rot: Quaternion = (
 			Quaternion(Vector3.RIGHT, spine_pitch * 0.35)
-			* Quaternion(Vector3.BACK, -bank * 0.35)
+			* Quaternion(Vector3.BACK, -bank * 0.13)
 			* Quaternion(Vector3.UP, spine_yaw * 0.35)
 		)
 		var ch_rot: Quaternion = (
 			Quaternion(Vector3.RIGHT, spine_pitch * 0.35)
-			* Quaternion(Vector3.BACK, -bank * 0.35)
-			* Quaternion(Vector3.UP, spine_yaw * 0.35)
+			* Quaternion(Vector3.UP, spine_yaw * 0.40)
 		)
 		_apply_additive_skel_rotation(skel, _spine1_idx, s1_rot, ub_w)
 		_apply_additive_skel_rotation(skel, _spine2_idx, s2_rot, ub_w)
@@ -228,10 +228,19 @@ func _process_modification_with_delta(delta: float) -> void:
 	var head_w: float = _loco_blend * _upper_blend
 	if head_w > 0.001:
 		var counter_pitch: float = -spine_pitch * 0.85
+		var counter_roll: float = bank * 0.60
 		var ambient_look: float = sin(_idle_time * 0.55) * 0.036 * idle_w
 		var head_yaw: float = look_yaw + ambient_look
-		var neck_rot: Quaternion = Quaternion(Vector3.UP, head_yaw * 0.42) * Quaternion(Vector3.RIGHT, counter_pitch * 0.40)
-		var head_rot: Quaternion = Quaternion(Vector3.UP, head_yaw * 0.58) * Quaternion(Vector3.RIGHT, counter_pitch * 0.60)
+		var neck_rot: Quaternion = (
+			Quaternion(Vector3.UP, head_yaw * 0.42)
+			* Quaternion(Vector3.RIGHT, counter_pitch * 0.40)
+			* Quaternion(Vector3.BACK, counter_roll * 0.40)
+		)
+		var head_rot: Quaternion = (
+			Quaternion(Vector3.UP, head_yaw * 0.58)
+			* Quaternion(Vector3.RIGHT, counter_pitch * 0.60)
+			* Quaternion(Vector3.BACK, counter_roll * 0.60)
+		)
 		_apply_additive_skel_rotation(skel, _neck_idx, neck_rot, head_w)
 		_apply_additive_skel_rotation(skel, _head_idx, head_rot, head_w)
 
