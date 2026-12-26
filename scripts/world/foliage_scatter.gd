@@ -27,7 +27,7 @@ const CLEAR_ZONES: Array = [
 	[Vector2(-7.8, 16.0), 1.85],   # Portal SW
 	[Vector2(13.2, -16.0), 1.85],  # Portal NE
 	[Vector2(-8.4, -1.6), 1.45],   # RockCluster_01
-	[Vector2(15.2, -4.4), 1.45],   # RockCluster_02 (north headland)
+	[Vector2(20.2, -6.0), 1.6],    # RockCluster_02 (north headland)
 	[Vector2(-8.6, 8.2), 1.45],    # RockCluster_03
 	[Vector2(8.2, 9.0), 1.45],     # RockCluster_04
 ]
@@ -39,7 +39,7 @@ const FERN_ANCHORS: Array[Vector2] = [
 	Vector2(-7.2, -16.2), Vector2(7.4, -16.0), Vector2(-15.8, -13.2), Vector2(15.8, -12.6),
 	Vector2(-16.2, 11.4), Vector2(16.0, 11.0), Vector2(-5.2, 17.5), Vector2(5.4, 17.4),
 	Vector2(-17.8, 7.2), Vector2(17.2, 15.6), Vector2(-10.8, 17.6), Vector2(10.8, 17.6),
-	Vector2(-8.4, -1.6), Vector2(15.2, -4.4), Vector2(-8.6, 8.2), Vector2(8.2, 9.0),
+	Vector2(-8.4, -1.6), Vector2(20.2, -6.0), Vector2(-8.6, 8.2), Vector2(8.2, 9.0),
 	Vector2(-8.0, -8.8), Vector2(7.6, -5.2), Vector2(-10.2, -3.4), Vector2(10.0, -2.6),
 	Vector2(-12.2, 5.2), Vector2(13.2, 11.4), Vector2(-7.6, 11.4), Vector2(8.2, 11.6),
 ]

@@ -2,7 +2,10 @@
 
 [ext_resource type="PackedScene" path="res://scenes/assets/ground_meadow.tscn" id="1_ground"]
 [ext_resource type="PackedScene" path="res://scenes/assets/medieval_cabin.tscn" id="2_cabin"]
-[ext_resource type="PackedScene" path="res://scenes/assets/rock_cluster.tscn" id="6_rock"]
+[ext_resource type="PackedScene" path="res://scenes/assets/rocks/rock_ridge_dark_moss.tscn" id="42_rock_ridge"]
+[ext_resource type="PackedScene" path="res://scenes/assets/rocks/rock_boulder_granite.tscn" id="43_rock_granite"]
+[ext_resource type="PackedScene" path="res://scenes/assets/rocks/rock_medium_brown.tscn" id="44_rock_brown"]
+[ext_resource type="PackedScene" path="res://scenes/assets/rocks/rock_boulder_sandstone.tscn" id="45_rock_sandstone"]
 [ext_resource type="PackedScene" path="res://scenes/assets/barrel.tscn" id="7_barrel"]
 [ext_resource type="PackedScene" path="res://scenes/assets/stone_path.tscn" id="8_path"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="9_player"]
@@ -375,17 +378,17 @@ transform = Transform3D(-0.6624, 0, 0.4464, 0, 0.8064, 0, -0.4464, 0, -0.6624, -
 [node name="Bush_13" parent="Environment" instance=ExtResource("40_bush_round")]
 transform = Transform3D(0.7344, 0, -0.4176, 0, 0.8496, 0, 0.4176, 0, 0.7344, 14.2, 0, 14.8)
 
-[node name="RockCluster_01" parent="Environment" unique_id=1350216712 instance=ExtResource("6_rock")]
-transform = Transform3D(1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15, -8.4, 0, -1.6)
+[node name="RockCluster_01" parent="Environment" unique_id=1350216712 instance=ExtResource("42_rock_ridge")]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 0.85, -8.4, 0, -1.6)
 
-[node name="RockCluster_02" parent="Environment" unique_id=756228267 instance=ExtResource("6_rock")]
-transform = Transform3D(0.69, 0, 0.92, 0, 1.15, 0, -0.92, 0, 0.69, 20.2, 0, -6)
+[node name="RockCluster_02" parent="Environment" unique_id=756228267 instance=ExtResource("43_rock_granite")]
+transform = Transform3D(0.468, 0, 0.624, 0, 0.78, 0, -0.624, 0, 0.468, 20.2, 0, -6)
 
-[node name="RockCluster_03" parent="Environment" unique_id=2028147373 instance=ExtResource("6_rock")]
-transform = Transform3D(-0.98, 0, 0.69, 0, 1.2, 0, -0.69, 0, -0.98, -8.6, 0, 8.2)
+[node name="RockCluster_03" parent="Environment" unique_id=2028147373 instance=ExtResource("44_rock_brown")]
+transform = Transform3D(-0.776, 0, 0.547, 0, 0.95, 0, -0.547, 0, -0.776, -8.6, 0, 8.2)
 
-[node name="RockCluster_04" parent="Environment" unique_id=129897613 instance=ExtResource("6_rock")]
-transform = Transform3D(1.04, 0, -0.4, 0, 1.1, 0, 0.4, 0, 1.04, 8.2, 0, 9)
+[node name="RockCluster_04" parent="Environment" unique_id=129897613 instance=ExtResource("45_rock_sandstone")]
+transform = Transform3D(0.672, 0, -0.258, 0, 0.72, 0, 0.258, 0, 0.672, 8.2, 0, 9)
 
 [node name="Barrel_01" parent="Environment" unique_id=238737483 instance=ExtResource("7_barrel")]
 transform = Transform3D(1.08, 0, 0, 0, 1.08, 0, 0, 0, 1.08, 4, 0, -9.8)
