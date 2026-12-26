@@ -26,7 +26,7 @@ const ROCK_SCENES: Array[PackedScene] = [
 	preload("res://scenes/assets/rocks/rock_boulder_amethyst.tscn"),
 	preload("res://scenes/assets/rocks/rock_medium_brown.tscn"),
 	preload("res://scenes/assets/rocks/rock_ridge_dark_moss.tscn"),
-	preload("res://scenes/assets/rocks/rock_slab_moss.tscn"),
+	preload("res://scenes/assets/rocks/rock_slate_ochre.tscn"),
 	preload("res://scenes/assets/rocks/rock_cobble_moss.tscn"),
 	preload("res://scenes/assets/rocks/rock_cobble_slate.tscn"),
 ]
@@ -226,16 +226,16 @@ func _populate_woodland_sanctuary() -> void:
 
 	# 3. Sculpted mineral rocks framing the glade & forest path
 	var hero_rocks: Array[Dictionary] = [
-		{"idx": 0, "pos": Vector3(-5.8, 0.0, -4.6), "scale": 0.95},
-		{"idx": 1, "pos": Vector3(6.2, 0.0, -4.8), "scale": 0.92},
-		{"idx": 2, "pos": Vector3(9.4, 0.0, 2.8), "scale": 0.88},
-		{"idx": 3, "pos": Vector3(-10.2, 0.0, 4.6), "scale": 1.0},
-		{"idx": 4, "pos": Vector3(2.8, 0.0, 8.2), "scale": 0.85},
-		{"idx": 5, "pos": Vector3(-5.4, 0.0, 14.8), "scale": 0.95},
-		{"idx": 6, "pos": Vector3(2.4, 0.0, 15.2), "scale": 1.05},
-		{"idx": 7, "pos": Vector3(-13.2, 0.0, 18.8), "scale": 1.15},
-		{"idx": 4, "pos": Vector3(-1.4, 0.0, -9.8), "scale": 1.05},
-		{"idx": 2, "pos": Vector3(-8.4, 0.0, -8.8), "scale": 0.78},
+		{"idx": 0, "pos": Vector3(-5.8, -0.20, -4.6), "scale": 0.95},
+		{"idx": 1, "pos": Vector3(6.2, -0.20, -4.8), "scale": 0.92},
+		{"idx": 2, "pos": Vector3(9.4, -0.20, 2.8), "scale": 0.88},
+		{"idx": 3, "pos": Vector3(-10.2, -0.20, 4.6), "scale": 1.0},
+		{"idx": 4, "pos": Vector3(2.8, -0.14, 8.2), "scale": 0.85},
+		{"idx": 5, "pos": Vector3(-5.4, -0.16, 14.8), "scale": 0.92},
+		{"idx": 6, "pos": Vector3(2.4, -0.14, 15.2), "scale": 1.05},
+		{"idx": 7, "pos": Vector3(-13.2, -0.14, 18.8), "scale": 1.15},
+		{"idx": 4, "pos": Vector3(-1.4, -0.14, -9.8), "scale": 1.05},
+		{"idx": 2, "pos": Vector3(-8.4, -0.20, -8.8), "scale": 0.78},
 	]
 	for spec in hero_rocks:
 		var pos: Vector3 = spec["pos"]
