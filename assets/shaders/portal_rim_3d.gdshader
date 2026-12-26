@@ -40,9 +40,9 @@ float compute_cutout_visibility(vec3 world_pos) {
 varying vec3 v_obj_pos;
 
 float hash31(vec3 p) {
-	p = fract(p * vec3(443.8975, 397.2973, 491.1871));
-	p += dot(p, p.yxz + 19.19);
-	return fract((p.x + p.y) * p.z);
+	vec3 q = fract(p * vec3(443.8975, 397.2973, 491.1871));
+	q += dot(q, q.yxz + 19.19);
+	return fract((q.x + q.y) * q.z);
 }
 
 float noise3d(vec3 p) {
@@ -65,11 +65,12 @@ float noise3d(vec3 p) {
 }
 
 float fbm3(vec3 p) {
+	vec3 q = p;
 	float sum = 0.0;
 	float amp = 0.55;
 	for (int i = 0; i < 3; i++) {
-		sum += amp * noise3d(p);
-		p = p * 2.05 + vec3(7.1, -11.3, 5.7);
+		sum += amp * noise3d(q);
+		q = q * 2.05 + vec3(7.1, -11.3, 5.7);
 		amp *= 0.5;
 	}
 	return sum;

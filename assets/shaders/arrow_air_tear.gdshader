@@ -12,9 +12,9 @@ varying float v_axial;
 varying float v_angle;
 
 float hash21(vec2 p) {
-	p = fract(p * vec2(127.1, 311.7));
-	p += dot(p, p + 34.45);
-	return fract(p.x * p.y);
+	vec2 q = fract(p * vec2(127.1, 311.7));
+	q += dot(q, q + 34.45);
+	return fract(q.x * q.y);
 }
 
 float value_noise(vec2 p) {
@@ -29,11 +29,12 @@ float value_noise(vec2 p) {
 }
 
 float fbm(vec2 p) {
+	vec2 q = p;
 	float v = 0.0;
 	float amp = 0.55;
 	for (int i = 0; i < 3; i++) {
-		v += amp * value_noise(p);
-		p *= 2.1;
+		v += amp * value_noise(q);
+		q *= 2.1;
 		amp *= 0.48;
 	}
 	return v;

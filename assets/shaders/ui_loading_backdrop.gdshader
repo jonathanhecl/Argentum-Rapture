@@ -7,9 +7,9 @@ uniform vec4 mist_color : source_color = vec4(0.68, 0.50, 0.24, 0.18);
 uniform float speed : hint_range(0.0, 1.0) = 0.06;
 
 float hash(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
+	vec2 q = fract(p * vec2(123.34, 456.21));
+	q += dot(q, q + 45.32);
+	return fract(q.x * q.y);
 }
 
 float noise(vec2 p) {
@@ -24,12 +24,13 @@ float noise(vec2 p) {
 }
 
 float fbm(vec2 p) {
+	vec2 q = p;
 	float v = 0.0;
 	float amp = 0.5;
 	mat2 rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
 	for (int i = 0; i < 4; i++) {
-		v += amp * noise(p);
-		p = rot * p * 2.03 + vec2(11.7, 5.3);
+		v += amp * noise(q);
+		q = rot * q * 2.03 + vec2(11.7, 5.3);
 		amp *= 0.5;
 	}
 	return v;

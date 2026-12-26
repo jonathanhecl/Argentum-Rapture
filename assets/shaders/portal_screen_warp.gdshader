@@ -5,9 +5,9 @@ uniform vec3 outer_tint : source_color = vec3(0.08, 0.44, 1.0);
 uniform vec3 core_tint : source_color = vec3(0.82, 0.96, 1.0);
 
 float hash21(vec2 p) {
-	p = fract(p * vec2(234.34, 435.345));
-	p += dot(p, p + 34.23);
-	return fract(p.x * p.y);
+	vec2 q = fract(p * vec2(234.34, 435.345));
+	q += dot(q, q + 34.23);
+	return fract(q.x * q.y);
 }
 
 void fragment() {

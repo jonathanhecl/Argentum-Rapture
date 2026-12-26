@@ -33,7 +33,7 @@ shader = ExtResource("2_sky_shader")
 shader_parameter/sky_top_color = Color(0.09, 0.14, 0.3, 1)
 shader_parameter/sky_horizon_color = Color(0.72, 0.42, 0.24, 1)
 shader_parameter/ground_bottom_color = Color(0.05, 0.06, 0.05, 1)
-shader_parameter/ground_horizon_color = Color(0.22, 0.18, 0.14, 1)
+shader_parameter/ground_horizon_color = Color(0.58, 0.36, 0.22, 1)
 shader_parameter/sun_tint = Color(1, 0.84, 0.56, 1)
 
 [sub_resource type="Sky" id="Sky_twilight"]
@@ -53,13 +53,13 @@ glow_bloom = 0.14
 glow_hdr_threshold = 1.0
 fog_enabled = true
 fog_mode = 1
-fog_light_color = Color(0.32, 0.24, 0.2, 1)
-fog_light_energy = 0.72
-fog_density = 0.78
-fog_aerial_perspective = 0.42
-fog_sky_affect = 0.45
-fog_depth_begin = 18.0
-fog_depth_end = 74.0
+fog_light_color = Color(0.62, 0.39, 0.24, 1)
+fog_light_energy = 0.88
+fog_density = 0.90
+fog_aerial_perspective = 0.72
+fog_sky_affect = 0.55
+fog_depth_begin = 22.0
+fog_depth_end = 115.0
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ground"]
 shader = ExtResource("3_ground_shader")
@@ -74,7 +74,7 @@ shader_parameter/has_roughness_tex = true
 shader_parameter/dry_rect = Vector4(0, 0, 0, 0)
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_meadow"]
-size = Vector2(160, 160)
+size = Vector2(320, 320)
 
 [sub_resource type="Gradient" id="Gradient_firefly"]
 offsets = PackedFloat32Array(0, 0.35, 1)
@@ -233,7 +233,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2, 2.75, 24.8)
 physics_interpolation_mode = 2
 current = true
 fov = 48.0
-far = 160.0
+far = 220.0
 
 [node name="Backdrop" type="Node3D" parent="."]
 

@@ -9,9 +9,9 @@ uniform vec3 spark_color : source_color = vec3(0.95, 0.99, 1.0);
 varying vec3 v_obj_pos;
 
 float hash31(vec3 p) {
-	p = fract(p * vec3(443.8975, 397.2973, 491.1871));
-	p += dot(p, p.yxz + 19.19);
-	return fract((p.x + p.y) * p.z);
+	vec3 q = fract(p * vec3(443.8975, 397.2973, 491.1871));
+	q += dot(q, q.yxz + 19.19);
+	return fract((q.x + q.y) * q.z);
 }
 
 void vertex() {

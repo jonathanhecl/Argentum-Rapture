@@ -9,9 +9,9 @@ uniform float flow_speed : hint_range(0.5, 10.0) = 3.8;
 uniform float ominous_intensity : hint_range(0.0, 1.0) = 0.0;
 
 float hash21(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
+	vec2 q = fract(p * vec2(123.34, 456.21));
+	q += dot(q, q + 45.32);
+	return fract(q.x * q.y);
 }
 
 float value_noise(vec2 p) {
@@ -26,11 +26,12 @@ float value_noise(vec2 p) {
 }
 
 float fbm_wake(vec2 p) {
+	vec2 q = p;
 	float v = 0.0;
 	float amp = 0.52;
 	for (int i = 0; i < 4; i++) {
-		v += amp * value_noise(p);
-		p *= 2.05;
+		v += amp * value_noise(q);
+		q *= 2.05;
 		amp *= 0.5;
 	}
 	return v;

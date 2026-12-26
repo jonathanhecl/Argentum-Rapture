@@ -2,9 +2,9 @@ shader_type spatial;
 render_mode blend_mix, cull_disabled;
 
 float hash21(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
+	vec2 q = fract(p * vec2(123.34, 456.21));
+	q += dot(q, q + 45.32);
+	return fract(q.x * q.y);
 }
 
 float vnoise(vec2 p) {

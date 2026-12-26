@@ -4,9 +4,9 @@ render_mode cull_back;
 uniform bool is_top_pool = false;
 
 float hash21(vec2 p) {
-	p = fract(p * vec2(234.34, 435.345));
-	p += dot(p, p + 34.23);
-	return fract(p.x * p.y);
+	vec2 q = fract(p * vec2(234.34, 435.345));
+	q += dot(q, q + 34.23);
+	return fract(q.x * q.y);
 }
 
 float vnoise(vec2 p) {

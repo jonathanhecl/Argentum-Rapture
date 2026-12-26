@@ -30,9 +30,9 @@ varying vec3 v_world_pos;
 varying float v_shore_factor;
 
 float hash21(vec2 p) {
-	p = fract(p * vec2(127.1, 311.7));
-	p += dot(p, p + 34.23);
-	return fract(p.x * p.y);
+	vec2 q = fract(p * vec2(127.1, 311.7));
+	q += dot(q, q + 34.23);
+	return fract(q.x * q.y);
 }
 
 vec2 hash22(vec2 p) {

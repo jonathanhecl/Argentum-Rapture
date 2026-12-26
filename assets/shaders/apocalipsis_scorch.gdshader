@@ -7,9 +7,9 @@ uniform float cool_mix : hint_range(0.0, 1.0) = 0.0;
 uniform float opacity : hint_range(0.0, 1.0) = 0.0;
 
 float hash21(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
+	vec2 q = fract(p * vec2(123.34, 456.21));
+	q += dot(q, q + 45.32);
+	return fract(q.x * q.y);
 }
 
 float noise2d(vec2 p) {

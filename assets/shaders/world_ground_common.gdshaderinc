@@ -3,9 +3,7 @@
 // scrolling cloud shadows, dynamic rain wetness, and reflective puddles with animated raindrop rings.
 
 float wg_hash21(vec2 p) {
-	p = fract(p * vec2(127.1, 311.7));
-	p += dot(p, p + 34.23);
-	return fract(p.x * p.y);
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
 }
 
 vec2 wg_hash22(vec2 p) {
@@ -15,19 +13,21 @@ vec2 wg_hash22(vec2 p) {
 }
 
 float wg_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	float a = wg_hash21(i);
-	float b = wg_hash21(i + vec2(1.0, 0.0));
-	float c = wg_hash21(i + vec2(0.0, 1.0));
-	float d = wg_hash21(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+	vec2 w = vec2(
+		sin(p.y * 1.13 + cos(p.x * 0.91 + 1.7)),
+		cos(p.x * 1.07 - sin(p.y * 0.89 - 2.3))
+	);
+	vec2 q = p + w * 0.65;
+	float v1 = sin(q.x * 1.37 + q.y * 0.61) * cos(q.y * 1.29 - q.x * 0.73);
+	float v2 = sin(q.x * 0.53 - q.y * 1.51 + 2.1) * cos(q.x * 1.19 + q.y * 0.83 - 1.4);
+	return clamp(0.5 + (v1 * 0.55 + v2 * 0.45) * 0.58, 0.0, 1.0);
 }
 
 float wg_fbm2(vec2 p) {
 	mat2 rot = mat2(vec2(0.80, -0.60), vec2(0.60, 0.80));
-	return wg_noise(p) * 0.65 + wg_noise(rot * p * 2.13 + vec2(7.3, -4.1)) * 0.35;
+	vec2 p2 = rot * p * 2.13 + vec2(7.3, -4.1);
+	vec2 p3 = rot * p2 * 2.07 + vec2(-5.9, 11.2);
+	return wg_noise(p) * 0.58 + wg_noise(p2) * 0.30 + wg_noise(p3) * 0.12;
 }
 
 vec2 wg_puddle_ripples(vec2 p, float t) {

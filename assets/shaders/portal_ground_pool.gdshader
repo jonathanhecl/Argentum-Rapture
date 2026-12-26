@@ -9,9 +9,9 @@ uniform vec3 outer_color : source_color = vec3(0.10, 0.48, 1.0);
 uniform vec3 core_color : source_color = vec3(0.92, 0.98, 1.0);
 
 float hash21(vec2 p) {
-	p = fract(p * vec2(127.1, 311.7));
-	p += dot(p, p + 41.3);
-	return fract(p.x * p.y);
+	vec2 q = fract(p * vec2(127.1, 311.7));
+	q += dot(q, q + 41.3);
+	return fract(q.x * q.y);
 }
 
 float value_noise(vec2 p) {

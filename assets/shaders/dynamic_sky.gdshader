@@ -12,30 +12,25 @@ uniform vec3 ground_bottom_color : source_color = vec3(0.08, 0.11, 0.07);
 uniform vec3 ground_horizon_color : source_color = vec3(0.32, 0.36, 0.28);
 uniform vec3 sun_tint : source_color = vec3(1.0, 0.90, 0.75);
 
-float hash21(vec2 p) {
-	p = fract(p * vec2(127.1, 311.7));
-	p += dot(p, p + 34.23);
-	return fract(p.x * p.y);
-}
-
 float value_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	float a = hash21(i);
-	float b = hash21(i + vec2(1.0, 0.0));
-	float c = hash21(i + vec2(0.0, 1.0));
-	float d = hash21(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+	vec2 w = vec2(
+		sin(p.y * 1.13 + cos(p.x * 0.91 + 1.7)),
+		cos(p.x * 1.07 - sin(p.y * 0.89 - 2.3))
+	);
+	vec2 q = p + w * 0.65;
+	float v1 = sin(q.x * 1.37 + q.y * 0.61) * cos(q.y * 1.29 - q.x * 0.73);
+	float v2 = sin(q.x * 0.53 - q.y * 1.51 + 2.1) * cos(q.x * 1.19 + q.y * 0.83 - 1.4);
+	return clamp(0.5 + (v1 * 0.55 + v2 * 0.45) * 0.58, 0.0, 1.0);
 }
 
 float cloud_fbm(vec2 p) {
+	vec2 q = p;
 	float v = 0.0;
 	float a = 0.52;
 	mat2 rot = mat2(vec2(0.80, -0.60), vec2(0.60, 0.80));
 	for (int i = 0; i < 4; i++) {
-		v += a * value_noise(p);
-		p = rot * p * 2.04 + vec2(11.7, -7.3);
+		v += a * value_noise(q);
+		q = rot * q * 2.04 + vec2(11.7, -7.3);
 		a *= 0.50;
 	}
 	return v;
@@ -45,15 +40,12 @@ void sky() {
 	vec3 dir = normalize(EYEDIR);
 	float up = dir.y;
 
-	// Base atmospheric sky / horizon / ground gradient
-	vec3 col;
-	if (up >= 0.0) {
-		float h_t = pow(clamp(up, 0.0, 1.0), 0.52);
-		col = mix(sky_horizon_color, sky_top_color, h_t);
-	} else {
-		float g_t = pow(clamp(-up, 0.0, 1.0), 0.42);
-		col = mix(ground_horizon_color, ground_bottom_color, g_t);
-	}
+	// Base atmospheric sky / horizon / ground gradient with smooth horizon blend
+	float sky_t = pow(clamp(up, 0.0, 1.0), 0.52);
+	vec3 sky_col = mix(sky_horizon_color, sky_top_color, sky_t);
+	float gnd_t = pow(clamp(-up, 0.0, 1.0), 0.42);
+	vec3 gnd_col = mix(ground_horizon_color, ground_bottom_color, gnd_t);
+	vec3 col = mix(gnd_col, sky_col, smoothstep(-0.045, 0.025, up));
 
 	// Skip expensive cloud FBM during IBL cubemap baking so sky radiance updates stay ultra-fast
 	if (!AT_CUBEMAP_PASS && up > 0.015) {

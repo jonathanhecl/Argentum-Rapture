@@ -6,9 +6,9 @@
 // uniforms declared in the including shader.
 
 float tc_hash31(vec3 p_pos) {
-	p_pos = fract(p_pos * vec3(0.1031, 0.1030, 0.0973));
-	p_pos += dot(p_pos, p_pos.yxz + 33.33);
-	return fract((p_pos.x + p_pos.y) * p_pos.z);
+	vec3 q = fract(p_pos * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yxz + 33.33);
+	return fract((q.x + q.y) * q.z);
 }
 
 float tc_noise3(vec3 p_pos) {
