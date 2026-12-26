@@ -98,6 +98,14 @@ const ARCHETYPES := {
 	},
 }
 
+const ARCHETYPE_SCENES := {
+	"raider": preload("res://assets/models/characters/enemy_raider.glb"),
+	"paladin": preload("res://assets/models/characters/enemy_paladin.glb"),
+	"blackguard": preload("res://assets/models/characters/enemy_blackguard.glb"),
+	"archer": preload("res://assets/models/characters/char_archer.glb"),
+	"mage": preload("res://assets/models/characters/char_mage.glb"),
+}
+
 @export var archetype_id: String = "raider"
 @export var gravity: float = 18.0
 @export var attack_range: float = 1.95
@@ -224,7 +232,9 @@ func setup_archetype(id: String) -> void:
 	_spawn_base_scale = Vector3(s, s, s)
 	_model_pivot.scale = _spawn_base_scale
 
-	var ps := load(cfg["scene"]) as PackedScene
+	var ps: PackedScene = ARCHETYPE_SCENES.get(archetype_id, null) as PackedScene
+	if ps == null:
+		ps = load(cfg["scene"]) as PackedScene
 	if ps != null:
 		var inst := ps.instantiate() as Node3D
 		inst.rotation = Vector3(0.0, PI, 0.0)
@@ -756,31 +766,19 @@ func play_spawn_emergence(delay: float = 0.0) -> void:
 		if host != null:
 			SPAWN_VFX_SCRIPT.spawn_at(host, global_position)
 
-		var tint_mat := StandardMaterial3D.new()
-		tint_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		tint_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		tint_mat.albedo_color = Color(0.22, 0.96, 0.34, 0.76)
-
 		if _model_pivot != null:
 			_model_pivot.visible = true
 			_model_pivot.scale = _spawn_base_scale * Vector3(0.22, 0.10, 0.22)
 			_model_pivot.position.y = -0.32
-		for mi in _meshes:
-			if mi != null and is_instance_valid(mi):
-				mi.material_overlay = tint_mat
 
 		_spawn_tween = create_tween()
 		_spawn_tween.set_parallel(true)
 		if _model_pivot != null:
 			_spawn_tween.tween_property(_model_pivot, "scale", _spawn_base_scale, 0.48).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			_spawn_tween.tween_property(_model_pivot, "position:y", 0.0, 0.48).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_spawn_tween.tween_property(tint_mat, "albedo_color:a", 0.0, 0.56).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		_spawn_tween.finished.connect(func() -> void:
 			if not is_instance_valid(self):
 				return
-			for mi in _meshes:
-				if mi != null and is_instance_valid(mi) and mi.material_overlay == tint_mat:
-					mi.material_overlay = null
 			if _model_pivot != null:
 				_model_pivot.scale = _spawn_base_scale
 				_model_pivot.position.y = 0.0

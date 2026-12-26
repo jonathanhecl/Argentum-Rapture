@@ -9,6 +9,7 @@ const LOOT_SCENE: PackedScene = preload("res://scenes/items/armor_loot.tscn")
 const WEAPON_LOOT_SCENE: PackedScene = preload("res://scenes/items/weapon_loot.tscn")
 const HEART_SCENE: PackedScene = preload("res://scenes/items/health_heart.tscn")
 const APOCALIPSIS_SCENE: PackedScene = preload("res://scenes/effects/apocalipsis_vfx.tscn")
+const SPAWN_STAGGER_SEC: float = 0.14
 const ARCHETYPE_WEAPONS := {
 	"raider": "battle_axe",
 	"paladin": "warhammer",
@@ -55,6 +56,8 @@ var _first_kill_done: bool = false
 var _wave_pending: bool = false
 var _spawn_timer: float = 10.0
 var _last_countdown_sec: int = -1
+var _pending_spawns: Array[Dictionary] = []
+var _stagger_timer: float = 0.0
 
 
 var _waves_started: bool = false
@@ -64,6 +67,7 @@ func _ready() -> void:
 	var host := get_parent()
 	if host != null:
 		ApocalipsisVfx.prewarm_pool.call_deferred(host, APOCALIPSIS_SCENE)
+		EnemySpawnVfx.prewarm_pool.call_deferred(host)
 	var selector := get_parent().get_node_or_null("ControlsHUD/ClassSelectorOverlay")
 	if selector == null or not selector.visible:
 		start_waves()
@@ -105,6 +109,11 @@ func _process(delta: float) -> void:
 			_start_next_wave()
 		else:
 			_emit_countdown_if_changed()
+	elif not _pending_spawns.is_empty():
+		_stagger_timer -= delta
+		if _stagger_timer <= 0.0:
+			_spawn_one_pending_enemy()
+			_stagger_timer = SPAWN_STAGGER_SEC
 
 
 func _get_wave_roster(wave_num: int) -> Array[String]:
@@ -134,21 +143,33 @@ func _start_next_wave() -> void:
 	if candidates.is_empty():
 		candidates = SPAWN_POINTS.duplicate()
 
+	_pending_spawns.clear()
 	for i in range(roster.size()):
 		var arch := roster[i]
-		var enemy := ENEMY_SCENE.instantiate()
-		enemy.set("archetype_id", arch)
 		var spawn_pos: Vector3 = candidates[i % candidates.size()]
 		spawn_pos.x += randf_range(-0.6, 0.6)
 		spawn_pos.z += randf_range(-0.6, 0.6)
-		get_parent().add_child(enemy)
-		(enemy as Node3D).global_position = spawn_pos
-		enemy.died.connect(_on_enemy_died)
-		if enemy.has_method("play_spawn_emergence"):
-			enemy.play_spawn_emergence(float(i) * 0.12)
-		_active_enemies.append(enemy)
+		_pending_spawns.append({"archetype": arch, "pos": spawn_pos})
 
-	wave_updated.emit(current_wave, _active_enemies.size(), "")
+	if not _pending_spawns.is_empty():
+		_spawn_one_pending_enemy()
+		_stagger_timer = SPAWN_STAGGER_SEC if not _pending_spawns.is_empty() else 0.0
+
+	wave_updated.emit(current_wave, _active_enemies.size() + _pending_spawns.size(), "")
+
+
+func _spawn_one_pending_enemy() -> void:
+	if _pending_spawns.is_empty():
+		return
+	var entry: Dictionary = _pending_spawns.pop_front()
+	var enemy := ENEMY_SCENE.instantiate()
+	enemy.set("archetype_id", String(entry["archetype"]))
+	get_parent().add_child(enemy)
+	(enemy as Node3D).global_position = entry["pos"] as Vector3
+	enemy.died.connect(_on_enemy_died)
+	if enemy.has_method("play_spawn_emergence"):
+		enemy.play_spawn_emergence(0.0)
+	_active_enemies.append(enemy)
 
 
 func _on_enemy_died(enemy: Node3D, armor_set_id: String, drop_pos: Vector3) -> void:
@@ -176,12 +197,13 @@ func _on_enemy_died(enemy: Node3D, armor_set_id: String, drop_pos: Vector3) -> v
 		var heart_offset: Vector3 = Vector3(0.75, 0.0, 0.25) if should_drop else Vector3.ZERO
 		_spawn_heart(drop_pos + heart_offset)
 
-	if _active_enemies.is_empty():
+	var remaining: int = _active_enemies.size() + _pending_spawns.size()
+	if remaining == 0:
 		if player != null and player.has_method("heal"):
 			player.heal(25)
 		_schedule_next_wave(between_wave_delay)
 	else:
-		wave_updated.emit(current_wave, _active_enemies.size(), "")
+		wave_updated.emit(current_wave, remaining, "")
 
 
 func _spawn_heart(drop_pos: Vector3) -> void:
@@ -235,6 +257,8 @@ func reset_waves() -> void:
 	for e in _active_enemies:
 		if is_instance_valid(e):
 			e.queue_free()
+	_pending_spawns.clear()
+	_stagger_timer = 0.0
 	_active_enemies.clear()
 	current_wave = 0
 	_schedule_next_wave(first_wave_delay)
