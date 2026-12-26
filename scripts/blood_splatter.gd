@@ -4,6 +4,8 @@ const MAX_POOLS: int = 16
 const POOL_HOLD_SEC: float = 10.0
 const POOL_FADE_SEC: float = 2.5
 
+static var _shared_pool_mesh: CylinderMesh = null
+
 @onready var _particles: CPUParticles3D = $BurstParticles
 
 
@@ -66,13 +68,15 @@ func _spawn_ground_pool() -> void:
 
 	var pool: MeshInstance3D = MeshInstance3D.new()
 	pool.name = "BloodPool"
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pool.add_to_group("blood_pools")
-	var cyl: CylinderMesh = CylinderMesh.new()
-	cyl.top_radius = 0.52
-	cyl.bottom_radius = 0.55
-	cyl.height = 0.010
-	cyl.radial_segments = 16
-	pool.mesh = cyl
+	if _shared_pool_mesh == null:
+		_shared_pool_mesh = CylinderMesh.new()
+		_shared_pool_mesh.top_radius = 0.52
+		_shared_pool_mesh.bottom_radius = 0.55
+		_shared_pool_mesh.height = 0.010
+		_shared_pool_mesh.radial_segments = 16
+	pool.mesh = _shared_pool_mesh
 
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

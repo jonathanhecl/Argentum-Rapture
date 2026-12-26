@@ -1,6 +1,15 @@
 extends Node3D
 ## Spinning lootable armor drop that players can inspect and equip with E.
 
+const INTERACT_HIGHLIGHT_SHADER: Shader = preload("res://assets/shaders/interact_highlight.gdshader")
+const SET_SCENES := {
+	"knight": preload("res://assets/models/armor_sets/armor_knight.glb"),
+	"raider": preload("res://assets/models/armor_sets/armor_raider.glb"),
+	"blackguard": preload("res://assets/models/armor_sets/armor_blackguard.glb"),
+	"paladin": preload("res://assets/models/armor_sets/armor_paladin.glb"),
+	"hunter": preload("res://assets/models/armor_sets/armor_hunter.glb"),
+	"mage": preload("res://assets/models/armor_sets/armor_mage.glb"),
+}
 const SET_CONFIG := {
 	"knight": {
 		"name": "Knight Armor",
@@ -47,10 +56,9 @@ var _loot_meshes: Array[MeshInstance3D] = []
 func _ready() -> void:
 	if _visual_pivot != null:
 		_visual_pivot.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	var shader := load("res://assets/shaders/interact_highlight.gdshader") as Shader
-	if shader != null:
+	if INTERACT_HIGHLIGHT_SHADER != null:
 		_overlay_mat = ShaderMaterial.new()
-		_overlay_mat.shader = shader
+		_overlay_mat.shader = INTERACT_HIGHLIGHT_SHADER
 
 	if _highlight_ring != null:
 		_highlight_ring.visible = false
@@ -73,7 +81,7 @@ func setup(set_id: String) -> void:
 		child.queue_free()
 	_loot_meshes.clear()
 
-	var ps := load(cfg["scene"]) as PackedScene
+	var ps: PackedScene = SET_SCENES.get(armor_set_id, null) as PackedScene
 	if ps != null:
 		var model := ps.instantiate() as Node3D
 		model.scale = Vector3(0.54, 0.54, 0.54)

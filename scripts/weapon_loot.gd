@@ -1,6 +1,19 @@
 extends Node3D
 ## Spinning standalone weapon or shield loot pickup that equips independently from armor/outfits.
 
+const INTERACT_HIGHLIGHT_SHADER: Shader = preload("res://assets/shaders/interact_highlight.gdshader")
+const ITEM_SCENES := {
+	"sword": preload("res://assets/models/weapons/weapon_sword.glb"),
+	"battle_axe": preload("res://assets/models/weapons/weapon_battle_axe.glb"),
+	"greatsword": preload("res://assets/models/weapons/weapon_greatsword.glb"),
+	"warhammer": preload("res://assets/models/weapons/weapon_warhammer.glb"),
+	"bow": preload("res://assets/models/weapons/weapon_bow.glb"),
+	"mage_staff": preload("res://assets/models/weapons/weapon_mage_staff.glb"),
+	"knight_shield": preload("res://assets/models/weapons/shield_knight.glb"),
+	"round_shield": preload("res://assets/models/weapons/shield_round.glb"),
+	"kite_shield": preload("res://assets/models/weapons/shield_kite.glb"),
+	"tower_shield": preload("res://assets/models/weapons/shield_tower.glb"),
+}
 const ITEM_CONFIG := {
 	"sword": {
 		"name": "Knight Sword",
@@ -74,10 +87,9 @@ var _loot_meshes: Array[MeshInstance3D] = []
 func _ready() -> void:
 	if _visual_pivot != null:
 		_visual_pivot.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	var shader := load("res://assets/shaders/interact_highlight.gdshader") as Shader
-	if shader != null:
+	if INTERACT_HIGHLIGHT_SHADER != null:
 		_overlay_mat = ShaderMaterial.new()
-		_overlay_mat.shader = shader
+		_overlay_mat.shader = INTERACT_HIGHLIGHT_SHADER
 
 	if _highlight_ring != null:
 		_highlight_ring.visible = false
@@ -101,7 +113,7 @@ func setup(target_id: String) -> void:
 		child.queue_free()
 	_loot_meshes.clear()
 
-	var ps := load(cfg["scene"]) as PackedScene
+	var ps: PackedScene = ITEM_SCENES.get(item_id, null) as PackedScene
 	if ps != null:
 		var model := ps.instantiate() as Node3D
 		model.scale = Vector3(0.85, 0.85, 0.85)

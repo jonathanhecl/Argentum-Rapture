@@ -930,14 +930,7 @@ func _spawn_apocalipsis() -> void:
 	var host: Node = get_parent()
 	if host == null:
 		return
-	var fx := APOCALIPSIS_SCENE.instantiate() as Node3D
-	if fx == null:
-		return
-	fx.position = global_position
-	host.add_child(fx)
-	fx.global_position = global_position
-	if fx.has_method("align_to_spawn"):
-		fx.align_to_spawn()
+	ApocalipsisVfx.spawn_pooled(host, global_position, APOCALIPSIS_SCENE)
 
 
 func _update_health_bar() -> void:

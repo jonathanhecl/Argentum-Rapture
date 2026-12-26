@@ -26,8 +26,8 @@ float noise2d(vec2 p) {
 void fragment() {
 	vec2 uv_c = UV * 2.0 - 1.0;
 	float r = length(uv_c);
-	float ang = atan(uv_c.y, uv_c.x);
-	float n = noise2d(vec2(cos(ang) * 3.0, sin(ang) * 3.0) + r * 4.5 + vec2(TIME * 0.4, -TIME * 0.3));
+	vec2 dir = uv_c / max(r, 0.0001);
+	float n = noise2d(dir * 3.0 + r * 4.5 + vec2(TIME * 0.4, -TIME * 0.3));
 
 	float r_noisy = r + (n - 0.5) * 0.14;
 	float outer_fade = 1.0 - smoothstep(0.45, 0.90, r_noisy);

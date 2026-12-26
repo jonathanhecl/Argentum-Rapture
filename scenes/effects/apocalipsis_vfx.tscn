@@ -10,8 +10,8 @@ albedo_color = Color(2.4, 0.95, 0.16, 1)
 material = SubResource("StandardMaterial3D_ember")
 radius = 0.032
 height = 0.064
-radial_segments = 6
-rings = 4
+radial_segments = 4
+rings = 2
 
 [sub_resource type="Curve" id="Curve_ember_scale"]
 _data = [Vector2(0, 0.6), 0.0, 1.2, 0, 0, Vector2(0.35, 1.0), 0.0, 0.0, 0, 0, Vector2(1, 0.0), -1.8, 0.0, 0, 0]
@@ -28,15 +28,18 @@ script = ExtResource("1_script")
 
 [node name="FireLight" type="OmniLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+visible = false
 light_color = Color(1, 0.5, 0.12, 1)
 light_energy = 0.0
+shadow_enabled = false
 omni_range = 8.5
 omni_attenuation = 1.5
 
 [node name="EmberParticles" type="CPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+cast_shadow = 0
 emitting = false
-amount = 42
+amount = 28
 lifetime = 0.95
 randomness = 0.45
 mesh = SubResource("SphereMesh_ember")
@@ -51,6 +54,7 @@ scale_amount_curve = SubResource("Curve_ember_scale")
 
 [node name="GroundScorch" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+visible = false
 cast_shadow = 0
 mesh = SubResource("QuadMesh_scorch")
 

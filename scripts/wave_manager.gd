@@ -8,6 +8,7 @@ const ENEMY_SCENE: PackedScene = preload("res://scenes/enemies/enemy.tscn")
 const LOOT_SCENE: PackedScene = preload("res://scenes/items/armor_loot.tscn")
 const WEAPON_LOOT_SCENE: PackedScene = preload("res://scenes/items/weapon_loot.tscn")
 const HEART_SCENE: PackedScene = preload("res://scenes/items/health_heart.tscn")
+const APOCALIPSIS_SCENE: PackedScene = preload("res://scenes/effects/apocalipsis_vfx.tscn")
 const ARCHETYPE_WEAPONS := {
 	"raider": "battle_axe",
 	"paladin": "warhammer",
@@ -60,6 +61,9 @@ var _waves_started: bool = false
 
 
 func _ready() -> void:
+	var host := get_parent()
+	if host != null:
+		ApocalipsisVfx.prewarm_pool.call_deferred(host, APOCALIPSIS_SCENE)
 	var selector := get_parent().get_node_or_null("ControlsHUD/ClassSelectorOverlay")
 	if selector == null or not selector.visible:
 		start_waves()

@@ -22,6 +22,7 @@ point_count = 3
 script = ExtResource("1_script")
 
 [node name="BurstParticles" type="CPUParticles3D" parent="."]
+cast_shadow = 0
 emitting = false
 amount = 22
 lifetime = 0.48

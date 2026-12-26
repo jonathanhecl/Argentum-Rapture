@@ -1,5 +1,7 @@
 extends Node3D
 
+const SFX_PICKUP_HEART: AudioStream = preload("res://assets/audio/pickup_heart.wav")
+
 @export var heal_amount: float = 35.0
 @export var lifetime_sec: float = 45.0
 
@@ -21,9 +23,8 @@ func _ready() -> void:
 	_pickup_audio.name = "PickupAudio"
 	_pickup_audio.max_distance = 18.0
 	_pickup_audio.volume_db = -3.0
-	var sfx: Resource = load("res://assets/audio/pickup_heart.wav")
-	if sfx is AudioStream:
-		_pickup_audio.stream = sfx
+	if SFX_PICKUP_HEART != null:
+		_pickup_audio.stream = SFX_PICKUP_HEART
 	add_child(_pickup_audio)
 
 
