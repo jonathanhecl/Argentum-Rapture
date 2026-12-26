@@ -15,6 +15,9 @@ const LAGOON_SCRIPT: Script = preload("res://scripts/world/lagoon_shore.gd")
 @export var pebble_count: int = 260
 @export var leaf_litter_count: int = 220
 @export var use_lagoon_exclusion: bool = true
+@export var use_arena_clear_zones: bool = true
+@export var custom_clear_zones: Array[Vector3] = []
+@export var grass_visibility_range: float = 36.0
 @export var scatter_bounds_min: Vector2 = Vector2(-19.4, -19.4)
 @export var scatter_bounds_max: Vector2 = Vector2(19.4, 19.4)
 
@@ -62,13 +65,18 @@ func _ready() -> void:
 
 
 func _is_blocked(pos: Vector2) -> bool:
-	# Keep stone path corridor clear
-	if pos.y >= -7.2 and pos.y <= -0.3 and absf(pos.x - 1.0) < 1.15:
-		return true
-	for entry in CLEAR_ZONES:
-		var c: Vector2 = entry[0]
-		var r: float = float(entry[1])
-		if pos.distance_squared_to(c) < r * r:
+	if use_arena_clear_zones:
+		# Keep stone path corridor clear
+		if pos.y >= -7.2 and pos.y <= -0.3 and absf(pos.x - 1.0) < 1.15:
+			return true
+		for entry in CLEAR_ZONES:
+			var c: Vector2 = entry[0]
+			var r: float = float(entry[1])
+			if pos.distance_squared_to(c) < r * r:
+				return true
+	for cz in custom_clear_zones:
+		var cc := Vector2(cz.x, cz.y)
+		if pos.distance_squared_to(cc) < cz.z * cz.z:
 			return true
 	return false
 
@@ -319,7 +327,7 @@ func _build_meadow_grass(rng: RandomNumberGenerator) -> void:
 	mmi.multimesh = mm
 	mmi.material_override = _make_grass_material(0.14, 1.55, Color(0.26, 0.38, 0.11))
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = 36.0
+	mmi.visibility_range_end = grass_visibility_range
 	add_child(mmi)
 
 
@@ -330,10 +338,20 @@ func _build_forest_ferns(rng: RandomNumberGenerator) -> void:
 
 	while transforms.size() < fern_count and attempts < fern_count * 8:
 		attempts += 1
-		var anchor: Vector2 = FERN_ANCHORS[rng.randi() % FERN_ANCHORS.size()]
-		var ang: float = rng.randf_range(0.0, TAU)
-		var dist: float = rng.randf_range(0.95, 2.95)
-		var p2 := anchor + Vector2(cos(ang), sin(ang)) * dist
+		var p2: Vector2
+		if use_arena_clear_zones:
+			var anchor: Vector2 = FERN_ANCHORS[rng.randi() % FERN_ANCHORS.size()]
+			var ang: float = rng.randf_range(0.0, TAU)
+			var dist: float = rng.randf_range(0.95, 2.95)
+			p2 = anchor + Vector2(cos(ang), sin(ang)) * dist
+		else:
+			p2 = Vector2(
+				rng.randf_range(scatter_bounds_min.x, scatter_bounds_max.x),
+				rng.randf_range(scatter_bounds_min.y, scatter_bounds_max.y)
+			)
+			var clump: float = 0.5 + 0.5 * (sin(p2.x * 0.34 - p2.y * 0.23) * cos(p2.y * 0.31 + p2.x * 0.19))
+			if rng.randf() > (0.28 + clump * 0.72):
+				continue
 		if p2.x < scatter_bounds_min.x or p2.x > scatter_bounds_max.x or p2.y < scatter_bounds_min.y or p2.y > scatter_bounds_max.y:
 			continue
 		if _is_blocked(p2):
@@ -361,7 +379,7 @@ func _build_forest_ferns(rng: RandomNumberGenerator) -> void:
 	mmi.multimesh = mm
 	mmi.material_override = _make_grass_material(0.09, 1.15, Color(0.18, 0.30, 0.08))
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = 36.0
+	mmi.visibility_range_end = maxf(36.0, grass_visibility_range)
 	add_child(mmi)
 
 
@@ -407,7 +425,7 @@ func _build_wildflowers(rng: RandomNumberGenerator) -> void:
 	mmi.multimesh = mm
 	mmi.material_override = _make_grass_material(0.16, 1.65, Color(0.32, 0.36, 0.16))
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = 36.0
+	mmi.visibility_range_end = maxf(36.0, grass_visibility_range)
 	add_child(mmi)
 
 
@@ -516,7 +534,7 @@ func _build_ground_pebbles(rng: RandomNumberGenerator) -> void:
 	while transforms.size() < pebble_count and attempts < pebble_count * 8:
 		attempts += 1
 		var p2: Vector2
-		if rng.randf() < 0.45:
+		if use_arena_clear_zones and rng.randf() < 0.45:
 			# Bias stones near the stone path corridor and rock/tree anchors
 			var anchor: Vector2 = FERN_ANCHORS[rng.randi() % FERN_ANCHORS.size()]
 			var ang: float = rng.randf_range(0.0, TAU)
@@ -576,10 +594,17 @@ func _build_fallen_leaves(rng: RandomNumberGenerator) -> void:
 
 	while transforms.size() < leaf_litter_count and attempts < leaf_litter_count * 8:
 		attempts += 1
-		var anchor: Vector2 = FERN_ANCHORS[rng.randi() % FERN_ANCHORS.size()]
-		var ang: float = rng.randf_range(0.0, TAU)
-		var dist: float = rng.randf_range(0.65, 3.6)
-		var p2 := anchor + Vector2(cos(ang), sin(ang)) * dist
+		var p2: Vector2
+		if use_arena_clear_zones:
+			var anchor: Vector2 = FERN_ANCHORS[rng.randi() % FERN_ANCHORS.size()]
+			var ang: float = rng.randf_range(0.0, TAU)
+			var dist: float = rng.randf_range(0.65, 3.6)
+			p2 = anchor + Vector2(cos(ang), sin(ang)) * dist
+		else:
+			p2 = Vector2(
+				rng.randf_range(scatter_bounds_min.x, scatter_bounds_max.x),
+				rng.randf_range(scatter_bounds_min.y, scatter_bounds_max.y)
+			)
 		if p2.x < scatter_bounds_min.x or p2.x > scatter_bounds_max.x or p2.y < scatter_bounds_min.y or p2.y > scatter_bounds_max.y:
 			continue
 		if _is_blocked(p2):

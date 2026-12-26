@@ -27,6 +27,7 @@
 [ext_resource type="Texture2D" path="res://assets/textures/ui/rpg_btn_secondary_hover.png" id="25_bs_hov"]
 [ext_resource type="Texture2D" path="res://assets/textures/ui/rpg_btn_secondary_pressed.png" id="26_bs_prs"]
 [ext_resource type="Texture2D" path="res://assets/textures/ui/rpg_btn_secondary_disabled.png" id="27_bs_dis"]
+[ext_resource type="Script" path="res://scripts/world/foliage_scatter.gd" id="28_foliage_scatter"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
 shader = ExtResource("2_sky_shader")
@@ -59,7 +60,7 @@ fog_density = 0.90
 fog_aerial_perspective = 0.72
 fog_sky_affect = 0.55
 fog_depth_begin = 22.0
-fog_depth_end = 115.0
+fog_depth_end = 148.0
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ground"]
 shader = ExtResource("3_ground_shader")
@@ -233,13 +234,29 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2, 2.75, 24.8)
 physics_interpolation_mode = 2
 current = true
 fov = 48.0
-far = 220.0
+far = 260.0
 
 [node name="Backdrop" type="Node3D" parent="."]
 
 [node name="MeadowGround" type="MeshInstance3D" parent="Backdrop"]
 mesh = SubResource("PlaneMesh_meadow")
 surface_material_override/0 = SubResource("ShaderMaterial_ground")
+
+[node name="GroundVegetation" type="Node3D" parent="Backdrop"]
+script = ExtResource("28_foliage_scatter")
+seed_value = 9103
+grass_count = 7500
+fern_count = 460
+flower_count = 700
+reed_count = 0
+pebble_count = 320
+leaf_litter_count = 420
+use_lagoon_exclusion = false
+use_arena_clear_zones = false
+custom_clear_zones = Array[Vector3]([Vector3(0, 0, 2.45), Vector3(-3.5, -3.2, 1.35), Vector3(3.5, -3.2, 1.35), Vector3(-4.4, 0.2, 1.45), Vector3(4.4, 0.2, 1.45), Vector3(0, 2.8, 1.05), Vector3(0, 6, 1.05), Vector3(-0.35, 9.2, 1.05), Vector3(-1.15, 12.2, 1.05), Vector3(-2.5, 15, 1.05)])
+grass_visibility_range = 52.0
+scatter_bounds_min = Vector2(-34, -34)
+scatter_bounds_max = Vector2(34, 34)
 
 [node name="CascadeFountain" parent="Backdrop" instance=ExtResource("7_fountain")]
 

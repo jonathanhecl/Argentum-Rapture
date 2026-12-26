@@ -39,6 +39,20 @@ const FLORA_SCENES: Array[PackedScene] = [
 	preload("res://scenes/assets/foliage/foliage_cattails.tscn"),
 ]
 
+const OPAQUE_WIND_SHADER: Shader = preload("res://assets/shaders/foliage_wind.gdshader")
+const CUTOUT_WIND_SHADER: Shader = preload("res://assets/shaders/foliage_wind_cutout.gdshader")
+
+const BATCH_TREE_GLBS: Array[PackedScene] = [
+	preload("res://assets/models/environment/tree_broadleaf_dense.glb"),
+	preload("res://assets/models/environment/tree_oak_ivy.glb"),
+	preload("res://assets/models/environment/tree_maple_green.glb"),
+	preload("res://assets/models/environment/tree_poplar_green.glb"),
+	preload("res://assets/models/environment/tree_autumn_gold.glb"),
+	preload("res://assets/models/environment/tree_willow_autumn.glb"),
+]
+
+const BATCH_BUSH_GLB: PackedScene = preload("res://assets/models/environment/foliage_bush_round.glb")
+
 @onready var _camera_pivot: Node3D = $CameraPivot
 @onready var _camera: Camera3D = $CameraPivot/Camera3D
 @onready var _backdrop: Node3D = $Backdrop
@@ -58,6 +72,7 @@ var _time: float = 0.0
 var _transitioning: bool = false
 var _suppress_initial_focus_sfx: bool = true
 var _spawned_trees: Array[Node3D] = []
+var _shared_wind_materials: Dictionary = {}
 
 
 func _ready() -> void:
@@ -236,6 +251,11 @@ func _populate_woodland_sanctuary() -> void:
 		{"idx": 7, "pos": Vector3(-13.2, -0.14, 18.8), "scale": 1.15},
 		{"idx": 4, "pos": Vector3(-1.4, -0.14, -9.8), "scale": 1.05},
 		{"idx": 2, "pos": Vector3(-8.4, -0.20, -8.8), "scale": 0.78},
+		{"idx": 0, "pos": Vector3(11.8, -0.20, -9.6), "scale": 1.08},
+		{"idx": 1, "pos": Vector3(-15.4, -0.18, 9.2), "scale": 1.12},
+		{"idx": 3, "pos": Vector3(8.6, -0.18, 16.4), "scale": 0.96},
+		{"idx": 6, "pos": Vector3(-3.8, -0.14, 20.4), "scale": 0.90},
+		{"idx": 7, "pos": Vector3(14.2, -0.16, 3.6), "scale": 1.18},
 	]
 	for spec in hero_rocks:
 		var pos: Vector3 = spec["pos"]
@@ -243,17 +263,24 @@ func _populate_woodland_sanctuary() -> void:
 			_spawn_prop(woodland_root, ROCK_SCENES[int(spec["idx"])], pos, float(spec["scale"]), rng.randf_range(0.0, TAU))
 
 	# 4. Lush ground flora (bushes, daisies, red/brown mushrooms, cattails) around fountain & trail
-	for i in range(44):
+	for i in range(96):
 		var ang: float = rng.randf_range(0.0, TAU)
-		var rad: float = rng.randf_range(4.2, 22.0)
+		var rad: float = rng.randf_range(4.0, 26.0)
 		var pos := Vector3(cos(ang) * rad, 0.0, sin(ang) * rad + 2.5)
-		if pos.distance_to(Vector3.ZERO) < 4.0:
+		if pos.distance_to(Vector3.ZERO) < 3.6:
+			continue
+		# Keep foreground stepping stones unobstructed
+		if pos.z > 2.0 and pos.z < 16.2 and absf(pos.x + (pos.z - 2.8) * 0.16) < 1.35:
 			continue
 		if _min_dist_to_camera_path(Vector2(pos.x, pos.z)) < 1.85:
 			continue
 		var fi: int = rng.randi_range(0, FLORA_SCENES.size() - 1)
 		var sc: float = rng.randf_range(0.85, 1.32) if fi == 0 else rng.randf_range(0.9, 1.25)
 		_spawn_prop(woodland_root, FLORA_SCENES[fi], pos, sc, rng.randf_range(0.0, TAU))
+
+	# 5. Rolling wooded hills and 3-tier GPU-instanced forest canopy extending to the horizon
+	_build_horizon_hills(woodland_root)
+	_build_deep_forest_horizon(woodland_root, rng)
 
 
 func _spawn_tree(parent: Node3D, scene_idx: int, pos: Vector3, uniform_scale: float, yaw: float) -> void:
@@ -275,6 +302,299 @@ func _spawn_prop(parent: Node3D, scene: PackedScene, pos: Vector3, uniform_scale
 	inst.rotation.y = yaw
 	inst.scale = Vector3.ONE * uniform_scale
 	parent.add_child(inst)
+
+
+func _get_hill_height(x: float, z: float) -> float:
+	var r: float = sqrt(x * x + z * z)
+	if r <= 44.0:
+		return 0.0
+	var t: float = clampf((r - 44.0) / 92.0, 0.0, 1.0)
+	var rise: float = t * t * (3.0 - 2.0 * t)
+	var ang: float = atan2(z, x)
+	var undulation: float = (
+		sin(ang * 3.0 + 0.55) * 0.24
+		+ cos(ang * 5.0 - 0.9) * 0.16
+		+ sin(x * 0.042 + z * 0.031) * 0.22
+		+ cos(z * 0.047 - x * 0.029) * 0.18
+	)
+	var h: float = rise * (11.5 + undulation * 7.5)
+	# Keep a gentle valley saddle toward -Z so MajoraSun stays majestically framed above the ridge
+	if z < 0.0 and absf(x) < 40.0:
+		var sx: float = absf(x) / 40.0
+		var saddle_x: float = sx * sx * (3.0 - 2.0 * sx)
+		var saddle_z: float = clampf(-z / 30.0, 0.0, 1.0)
+		var saddle_factor: float = lerpf(1.0, lerpf(0.32, 1.0, saddle_x), saddle_z)
+		h *= saddle_factor
+	return maxf(0.0, h)
+
+
+func _get_hill_normal(x: float, z: float) -> Vector3:
+	const EPS: float = 0.75
+	var hx_l: float = _get_hill_height(x - EPS, z)
+	var hx_r: float = _get_hill_height(x + EPS, z)
+	var hz_d: float = _get_hill_height(x, z - EPS)
+	var hz_u: float = _get_hill_height(x, z + EPS)
+	return Vector3(hx_l - hx_r, 2.0 * EPS, hz_d - hz_u).normalized()
+
+
+func _build_horizon_hills(parent: Node3D) -> void:
+	const ANG_SEGS: int = 96
+	const RAD_RINGS: int = 16
+	const R_MIN: float = 44.0
+	const R_MAX: float = 170.0
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	for ri in range(RAD_RINGS):
+		var t0: float = float(ri) / float(RAD_RINGS)
+		var t1: float = float(ri + 1) / float(RAD_RINGS)
+		var r0: float = lerpf(R_MIN, R_MAX, t0 * t0 * 0.35 + t0 * 0.65)
+		var r1: float = lerpf(R_MIN, R_MAX, t1 * t1 * 0.35 + t1 * 0.65)
+
+		for ai in range(ANG_SEGS):
+			var a0: float = (float(ai) / float(ANG_SEGS)) * TAU
+			var a1: float = (float(ai + 1) / float(ANG_SEGS)) * TAU
+
+			var p00 := Vector3(cos(a0) * r0, _get_hill_height(cos(a0) * r0, sin(a0) * r0), sin(a0) * r0)
+			var p10 := Vector3(cos(a1) * r0, _get_hill_height(cos(a1) * r0, sin(a1) * r0), sin(a1) * r0)
+			var p01 := Vector3(cos(a0) * r1, _get_hill_height(cos(a0) * r1, sin(a0) * r1), sin(a0) * r1)
+			var p11 := Vector3(cos(a1) * r1, _get_hill_height(cos(a1) * r1, sin(a1) * r1), sin(a1) * r1)
+
+			var n00: Vector3 = _get_hill_normal(p00.x, p00.z)
+			var n10: Vector3 = _get_hill_normal(p10.x, p10.z)
+			var n01: Vector3 = _get_hill_normal(p01.x, p01.z)
+			var n11: Vector3 = _get_hill_normal(p11.x, p11.z)
+
+			var uv00 := Vector2(p00.x * 0.08, p00.z * 0.08)
+			var uv10 := Vector2(p10.x * 0.08, p10.z * 0.08)
+			var uv01 := Vector2(p01.x * 0.08, p01.z * 0.08)
+			var uv11 := Vector2(p11.x * 0.08, p11.z * 0.08)
+
+			# Upward-facing winding (+Y normal)
+			st.set_normal(n00); st.set_uv(uv00); st.add_vertex(p00)
+			st.set_normal(n10); st.set_uv(uv10); st.add_vertex(p10)
+			st.set_normal(n11); st.set_uv(uv11); st.add_vertex(p11)
+
+			st.set_normal(n00); st.set_uv(uv00); st.add_vertex(p00)
+			st.set_normal(n11); st.set_uv(uv11); st.add_vertex(p11)
+			st.set_normal(n01); st.set_uv(uv01); st.add_vertex(p01)
+
+	var hill_mesh := st.commit()
+	var mi := MeshInstance3D.new()
+	mi.name = "HorizonHills"
+	mi.mesh = hill_mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ground_node := _backdrop.get_node_or_null("MeadowGround") as MeshInstance3D
+	if ground_node != null:
+		mi.material_override = ground_node.get_surface_override_material(0)
+	parent.add_child(mi)
+
+
+func _build_deep_forest_horizon(parent: Node3D, rng: RandomNumberGenerator) -> void:
+	var forest_root := Node3D.new()
+	forest_root.name = "DeepForestHorizon"
+	parent.add_child(forest_root)
+
+	var tree_parts: Array = []
+	for glb in BATCH_TREE_GLBS:
+		tree_parts.append(_extract_batched_parts(glb, 0.24, 0.05, 4.8))
+	var bush_parts: Array = _extract_batched_parts(BATCH_BUSH_GLB, 0.14, 0.045, 0.90)
+
+	var tree_transforms: Array = []
+	for _i in range(tree_parts.size()):
+		tree_transforms.append([] as Array[Transform3D])
+	var bush_transforms: Array[Transform3D] = []
+
+	# Tier 1: Mid-ground wooded belt (r = 16.5..38m)
+	var mid_trees: int = 0
+	var attempts: int = 0
+	while mid_trees < 80 and attempts < 420:
+		attempts += 1
+		var ang: float = rng.randf_range(0.0, TAU)
+		var rad: float = rng.randf_range(16.5, 38.0)
+		var x: float = cos(ang) * rad
+		var z: float = sin(ang) * rad + 2.0
+		if Vector2(x, z).length() < MIN_FOUNTAIN_TREE_DIST:
+			continue
+		if _min_dist_to_camera_path(Vector2(x, z)) < MIN_TREE_CLEARANCE:
+			continue
+		var sp_idx: int = rng.randi() % tree_parts.size()
+		var sc: float = rng.randf_range(0.88, 1.28)
+		var b := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * sc)
+		(tree_transforms[sp_idx] as Array[Transform3D]).append(Transform3D(b, Vector3(x, _get_hill_height(x, z) - 0.10, z)))
+		mid_trees += 1
+
+	var mid_bushes: int = 0
+	attempts = 0
+	while mid_bushes < 85 and attempts < 360:
+		attempts += 1
+		var ang: float = rng.randf_range(0.0, TAU)
+		var rad: float = rng.randf_range(16.5, 38.0)
+		var x: float = cos(ang) * rad
+		var z: float = sin(ang) * rad + 2.0
+		if _min_dist_to_camera_path(Vector2(x, z)) < 2.8:
+			continue
+		var sc: float = rng.randf_range(0.80, 1.25)
+		var b := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * sc)
+		bush_transforms.append(Transform3D(b, Vector3(x, _get_hill_height(x, z) - 0.06, z)))
+		mid_bushes += 1
+
+	# Tier 2: Dense forest wall climbing the lower rolling hills (r = 38..78m)
+	for _i in range(210):
+		var ang: float = rng.randf_range(0.0, TAU)
+		var rad: float = lerpf(38.0, 78.0, sqrt(rng.randf()))
+		var x: float = cos(ang) * rad
+		var z: float = sin(ang) * rad
+		var sp_idx: int = rng.randi() % tree_parts.size()
+		var sc: float = rng.randf_range(1.25, 1.90)
+		var b := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * sc)
+		(tree_transforms[sp_idx] as Array[Transform3D]).append(Transform3D(b, Vector3(x, _get_hill_height(x, z) - 0.25, z)))
+
+	for _i in range(95):
+		var ang: float = rng.randf_range(0.0, TAU)
+		var rad: float = lerpf(38.0, 78.0, sqrt(rng.randf()))
+		var x: float = cos(ang) * rad
+		var z: float = sin(ang) * rad
+		var sc: float = rng.randf_range(1.25, 1.85)
+		var b := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * sc)
+		bush_transforms.append(Transform3D(b, Vector3(x, _get_hill_height(x, z) - 0.14, z)))
+
+	# Tier 3: Distant misty ridge canopy (r = 78..142m)
+	for _i in range(190):
+		var ang: float = rng.randf_range(0.0, TAU)
+		var rad: float = lerpf(78.0, 142.0, sqrt(rng.randf()))
+		var x: float = cos(ang) * rad
+		var z: float = sin(ang) * rad
+		var sp_idx: int = rng.randi() % tree_parts.size()
+		var sc: float = rng.randf_range(1.95, 3.05)
+		var b := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * sc)
+		(tree_transforms[sp_idx] as Array[Transform3D]).append(Transform3D(b, Vector3(x, _get_hill_height(x, z) - 0.45, z)))
+
+	for sp_idx in range(tree_parts.size()):
+		var xfs: Array[Transform3D] = tree_transforms[sp_idx]
+		if xfs.is_empty():
+			continue
+		var parts: Array = tree_parts[sp_idx]
+		for p_idx in range(parts.size()):
+			var part: Dictionary = parts[p_idx]
+			_spawn_batched_mmi(forest_root, "HorizonTrees_%d_%d" % [sp_idx, p_idx], part["mesh"] as Mesh, part["local_xf"] as Transform3D, xfs)
+
+	if not bush_transforms.is_empty():
+		for p_idx in range(bush_parts.size()):
+			var part: Dictionary = bush_parts[p_idx]
+			_spawn_batched_mmi(forest_root, "HorizonBushes_%d" % p_idx, part["mesh"] as Mesh, part["local_xf"] as Transform3D, bush_transforms)
+
+
+func _spawn_batched_mmi(parent: Node3D, node_name: String, mesh: Mesh, local_xf: Transform3D, world_xfs: Array[Transform3D]) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = world_xfs.size()
+	for i in range(world_xfs.size()):
+		mm.set_instance_transform(i, world_xfs[i] * local_xf)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mmi)
+
+
+func _extract_batched_parts(scene: PackedScene, sway: float, flutter: float, height_scale: float) -> Array:
+	var out: Array = []
+	var temp := scene.instantiate() as Node3D
+	if temp == null:
+		return out
+	var meshes: Array[MeshInstance3D] = []
+	_collect_mesh_instances(temp, meshes)
+	for mi in meshes:
+		if mi.mesh == null:
+			continue
+		var local_xf := _compute_relative_transform(mi, temp)
+		var batched_mesh := mi.mesh.duplicate() as Mesh
+		var mesh_height: float = maxf(batched_mesh.get_aabb().size.y, 1.0)
+		for surf_idx in range(batched_mesh.get_surface_count()):
+			var surf_mat := mi.mesh.surface_get_material(surf_idx)
+			if surf_mat is StandardMaterial3D:
+				var std_mat := surf_mat as StandardMaterial3D
+				var is_cutout := std_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				if std_mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and not is_cutout:
+					continue
+				var arrays := batched_mesh.surface_get_arrays(surf_idx)
+				var has_uv2 := arrays.size() > Mesh.ARRAY_TEX_UV2 and arrays[Mesh.ARRAY_TEX_UV2] is PackedVector2Array and not (arrays[Mesh.ARRAY_TEX_UV2] as PackedVector2Array).is_empty()
+				var has_col := arrays.size() > Mesh.ARRAY_COLOR and arrays[Mesh.ARRAY_COLOR] is PackedColorArray and not (arrays[Mesh.ARRAY_COLOR] as PackedColorArray).is_empty()
+				var smat := _get_or_create_wind_material(std_mat, sway, flutter, maxf(height_scale, mesh_height), is_cutout, has_uv2, has_col)
+				batched_mesh.surface_set_material(surf_idx, smat)
+		out.append({"mesh": batched_mesh, "local_xf": local_xf})
+	temp.free()
+	return out
+
+
+func _compute_relative_transform(node: Node3D, ancestor: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var cur: Node = node
+	while cur != null and cur != ancestor:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf
+
+
+func _collect_mesh_instances(node: Node, out: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D:
+		out.append(node as MeshInstance3D)
+	for child in node.get_children():
+		_collect_mesh_instances(child, out)
+
+
+func _get_or_create_wind_material(
+	sm: StandardMaterial3D,
+	sway: float,
+	flutter: float,
+	height_scale: float,
+	is_cutout: bool = false,
+	has_uv2: bool = false,
+	has_col: bool = false
+) -> ShaderMaterial:
+	var key := "%d_%s_%s_%d_%d_%d" % [sm.get_instance_id(), str(sway), str(height_scale), int(is_cutout), int(has_uv2), int(has_col)]
+	if _shared_wind_materials.has(key):
+		return _shared_wind_materials[key] as ShaderMaterial
+
+	var mat := ShaderMaterial.new()
+	mat.shader = CUTOUT_WIND_SHADER if is_cutout else OPAQUE_WIND_SHADER
+	mat.set_shader_parameter("albedo_color", sm.albedo_color)
+	if sm.albedo_texture != null:
+		mat.set_shader_parameter("albedo_texture", sm.albedo_texture)
+	if is_cutout:
+		mat.set_shader_parameter("alpha_scissor_threshold", sm.alpha_scissor_threshold)
+	mat.set_shader_parameter("metallic", sm.metallic)
+	mat.set_shader_parameter("specular", sm.metallic_specular)
+	if sm.metallic_texture != null:
+		mat.set_shader_parameter("metallic_texture", sm.metallic_texture)
+	mat.set_shader_parameter("roughness", sm.roughness)
+	if sm.roughness_texture != null:
+		mat.set_shader_parameter("roughness_texture", sm.roughness_texture)
+	var has_normal := sm.normal_enabled and sm.normal_texture != null
+	mat.set_shader_parameter("use_normal_map", has_normal)
+	if sm.normal_texture != null:
+		mat.set_shader_parameter("normal_texture", sm.normal_texture)
+	mat.set_shader_parameter("normal_scale", sm.normal_scale)
+	mat.set_shader_parameter("uv1_scale", sm.uv1_scale)
+	mat.set_shader_parameter("uv1_offset", sm.uv1_offset)
+
+	var is_bark := sm.resource_name.to_lower().contains("bark")
+	var is_foliage := (not is_bark) and (is_cutout or sm.resource_name.to_lower().contains("foliage"))
+	mat.set_shader_parameter("wind_sway_amount", sway)
+	mat.set_shader_parameter("wind_leaf_flutter", (0.025 if has_uv2 else 0.0) if is_bark else flutter)
+	mat.set_shader_parameter("wind_height_scale", height_scale)
+	mat.set_shader_parameter("use_vertex_wind_weights", has_uv2)
+	mat.set_shader_parameter("use_vertex_ao", has_col)
+	mat.set_shader_parameter("is_foliage_surface", is_foliage)
+	mat.set_shader_parameter("interaction_scale", 0.85)
+	mat.set_shader_parameter("snow_receptivity", 1.0)
+	mat.set_shader_parameter("backlight_strength", 0.30 if is_foliage else 0.0)
+	_shared_wind_materials[key] = mat
+	return mat
 
 
 func _process(delta: float) -> void:
